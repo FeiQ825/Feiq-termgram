@@ -97,10 +97,12 @@ impl App {
             commands.extend(self.open_selected_chat());
         }
         let Some(chat_id) = self.active_chat_id else {
-            self.status_message =
-                Some("No conversation available · open a chat after synchronization".to_owned());
+            self.status_message = Some("还没有可用的聊天 · 同步后先打开一个聊天".to_owned());
             return commands;
         };
+        if !self.ensure_chat_writable(chat_id) {
+            return commands;
+        }
         let key = self.draft_key(chat_id);
         self.drafts.entry(key).or_default();
         self.mode = Mode::Compose;

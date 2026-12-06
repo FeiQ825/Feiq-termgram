@@ -301,6 +301,8 @@ pub enum TelegramCommand {
         request_id: u64,
     },
     RefreshDialogs,
+    /// Delete downloaded media files and reset the worker's download directory.
+    ClearMediaCache,
     /// Report the account online or offline; see `crate::presence`.
     SetOnline(bool),
     ResolveAlertSettings {
@@ -741,6 +743,7 @@ impl TelegramCommand {
             Self::CopyText(_) | TelegramCommand::RefreshFolders | Self::RefreshDialogPins => {
                 NetworkEvent::Error(error)
             }
+            TelegramCommand::ClearMediaCache => NetworkEvent::Error(error),
             TelegramCommand::RefreshDialogs => NetworkEvent::DialogsFailed(error),
             TelegramCommand::CancelSearch
             | TelegramCommand::SetOnline(_)
@@ -1155,6 +1158,7 @@ impl fmt::Debug for TelegramCommand {
             Self::CancelSearch => formatter.write_str("CancelSearch"),
             Self::RefreshFolders => formatter.write_str("RefreshFolders"),
             Self::RefreshDialogs => formatter.write_str("RefreshDialogs"),
+            Self::ClearMediaCache => formatter.write_str("ClearMediaCache"),
             Self::SetOnline(online) => formatter.debug_tuple("SetOnline").field(online).finish(),
             Self::RefreshDialogPins => formatter.write_str("RefreshDialogPins"),
             Self::LoadPinnedMessages {
@@ -1390,6 +1394,10 @@ pub enum NetworkEvent {
         error: String,
     },
     Folders(Vec<crate::folders::Folder>),
+    /// Downloaded media files were removed from disk.
+    MediaCacheCleared {
+        freed_bytes: u64,
+    },
     NotificationSettingsChanged,
     AlertSettingsReady {
         key: crate::notifications::SettingsKey,

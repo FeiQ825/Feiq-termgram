@@ -271,6 +271,8 @@ fn selected_context(app: &AppState) -> Option<String> {
         if let Some(attachment) = &message.attachment {
             if attachment.supports_preview() {
                 hints.push(format!("{} 预览", hint("preview")));
+            } else if attachment.opens_externally() {
+                hints.push(format!("{} 打开", hint("preview")));
             }
             let manager = if cfg!(target_os = "macos") {
                 "Finder"
@@ -437,6 +439,20 @@ fn context(app: &AppState, narrow: bool) -> String {
             hint("send"),
             hint("stickers"),
             hint("cancel")
+        );
+    }
+    if app.mode == Mode::Navigate
+        && app.focus == Focus::Conversation
+        && app
+            .active_chat_id
+            .is_some_and(|chat_id| app.chat_is_read_only(chat_id))
+    {
+        let hint = |action| app.keymap.hint(Context::Conversation, action);
+        return format!(
+            "只读频道 · {} 预览 · {} 命令 · {} 帮助",
+            hint("preview"),
+            hint("command"),
+            hint("help")
         );
     }
     if let Some(hint) = selected_context(app) {

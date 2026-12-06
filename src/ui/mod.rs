@@ -486,7 +486,11 @@ fn render_main(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     } else {
         render_conversation(frame, content[0], app);
     }
-    render_composer(frame, content[1], app, conversation_only || !narrow);
+    if composer_height == 0 {
+        app.set_composer_region((0, 0, 0, 0));
+    } else {
+        render_composer(frame, content[1], app, conversation_only || !narrow);
+    }
     if app.mode == Mode::Compose {
         completion::render(frame, app);
     }
@@ -1041,6 +1045,7 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                 "仅占位"
             },
         ),
+        ("清理下载缓存", "Enter 执行"),
     ];
     let width = usize::from(inner.width.saturating_sub(4));
     let section = |text: &'static str| {
@@ -1067,6 +1072,11 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         if index == 2 {
             lines.push(Line::from(""));
             lines.push(section("消息与下载"));
+            row = row.saturating_add(2);
+        }
+        if index == 5 {
+            lines.push(Line::from(""));
+            lines.push(section("存储"));
             row = row.saturating_add(2);
         }
         let selected = index == app.settings_selection();
@@ -1104,12 +1114,12 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         )),
         Line::from(""),
         section("使用提示"),
-        info("分类：聊天列表按 [ ] 切换 全部 / 未读 / 私聊 / 群组 / 频道".to_owned()),
+        info("分类：按 [ ] 循环，或 g 1–g 5 直达 全部 / 未读 / 私聊 / 群组 / 频道".to_owned()),
         info("搜索：聊天列表按 / 过滤；Ctrl-F 搜索消息".to_owned()),
         info("帮助：按 ? 查看全部快捷键".to_owned()),
         Line::from(""),
         Line::from(Span::styled(
-            "↑↓ 选择 · Enter/←→ 切换 · Esc 关闭",
+            "↑↓ 选择 · Enter 执行/切换 · Esc 关闭",
             Style::default().fg(MUTED),
         )),
     ]);
@@ -1380,6 +1390,14 @@ fn pane_block<'a>(title: String, focused: bool) -> Block<'a> {
 fn composer_height(app: &AppState, width: u16) -> u16 {
     if app.active_chat_id.is_none() {
         return 3;
+    }
+    // Broadcast channels are read-only unless Telegram grants posting rights;
+    // the composer would only invite a rejected write.
+    if app
+        .active_chat_id
+        .is_some_and(|chat_id| app.chat_is_read_only(chat_id))
+    {
+        return 0;
     }
     let usable = width.saturating_sub(2).max(1);
     let lines = app
@@ -2386,6 +2404,19 @@ mod tests {
     }
 
     #[test]
+    fn read_only_channel_hides_the_composer() {
+        let mut app = populated_app();
+        app.chats[0].kind = ChatKind::Channel;
+        app.active_chat_id = Some(7);
+        app.selected_message = None;
+        app.focus = Focus::Conversation;
+        app.mode = Mode::Navigate;
+        let output = render_text(&app, 100, 30);
+        assert!(output.contains("只读频道"), "{output}");
+        assert!(!output.contains("写消息"), "{output}");
+    }
+
+    #[test]
     fn wide_layout_renders_chat_timeline_and_composer() {
         let app = populated_app();
         let output = render_text(&app, 120, 36);
@@ -2409,6 +2440,7 @@ mod tests {
         assert!(output.contains("消息编号"));
         assert!(output.contains("图片显示"));
         assert!(output.contains("内嵌"));
+        assert!(output.contains("清理下载缓存"));
     }
 
     #[test]

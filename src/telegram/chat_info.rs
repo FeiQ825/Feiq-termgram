@@ -132,7 +132,7 @@ fn group_permissions(raw: &tl::enums::Chat, boosted: bool) -> Info {
                 restrictions(
                     &mut info,
                     chat.default_banned_rights.as_ref(),
-                    "Group permissions",
+                    "群组权限",
                     false,
                 );
             }
@@ -141,29 +141,28 @@ fn group_permissions(raw: &tl::enums::Chat, boosted: bool) -> Info {
             info.title.clone_from(&chat.title);
             info.username.clone_from(&chat.username);
             let admin = chat.creator || chat.admin_rights.is_some();
+            let can_post = chat.creator
+                || matches!(
+                    &chat.admin_rights,
+                    Some(tl::enums::ChatAdminRights::Rights(rights)) if rights.post_messages
+                );
             info.role = role(chat.creator, admin, chat.left);
-            if chat.broadcast {
-                block(&mut info, "Broadcast channels are not supported");
-            }
             if chat.left && chat.join_to_send {
-                block(&mut info, "Join this group before sending");
+                block(&mut info, "加入后才能发言");
+            } else if chat.broadcast && !can_post {
+                block(&mut info, "频道仅管理员可发言");
             }
             if chat.gigagroup && !admin {
-                block(&mut info, "Only administrators can send in this group");
+                block(&mut info, "只有管理员可以在这个群组发言");
             }
             if !admin {
-                restrictions(
-                    &mut info,
-                    chat.banned_rights.as_ref(),
-                    "Your permissions",
-                    true,
-                );
+                restrictions(&mut info, chat.banned_rights.as_ref(), "你的权限", true);
             }
             if !admin && !boosted {
                 restrictions(
                     &mut info,
                     chat.default_banned_rights.as_ref(),
-                    "Group permissions",
+                    "群组权限",
                     false,
                 );
             }
@@ -178,13 +177,13 @@ fn group_permissions(raw: &tl::enums::Chat, boosted: bool) -> Info {
 
 fn role(creator: bool, admin: bool, left: bool) -> String {
     if creator {
-        "Owner"
+        "所有者"
     } else if admin {
-        "Administrator"
+        "管理员"
     } else if left {
-        "Not a member"
+        "未加入"
     } else {
-        "Member"
+        "成员"
     }
     .to_owned()
 }
@@ -213,22 +212,22 @@ fn restrictions(
     };
     let all = rights.view_messages || rights.send_messages;
     for (content, blocked, label) in [
-        (Content::Text, all || rights.send_plain, "text messages"),
+        (Content::Text, all || rights.send_plain, "文字消息"),
         (
             Content::Photo,
             all || rights.send_media || rights.send_photos,
-            "photos",
+            "图片",
         ),
         (
             Content::File,
             all || rights.send_media || rights.send_docs,
-            "files",
+            "文件",
         ),
     ] {
         if blocked {
             info.restrictions.push(Restriction {
                 content: Some(content),
-                reason: format!("{source}: sending {label} is restricted"),
+                reason: format!("{source}：不能发送{label}"),
                 until,
             });
         }
@@ -242,23 +241,18 @@ pub(super) fn send_error(error: &anyhow::Error) -> String {
     };
     let hint = match rpc.name.as_str() {
         "SLOWMODE_WAIT" => {
-            return format!(
-                "Slow mode: wait {} s before sending again",
-                rpc.value.unwrap_or(0)
-            );
+            return format!("慢速模式：请等待 {} 秒再发送", rpc.value.unwrap_or(0));
         }
         "CHAT_WRITE_FORBIDDEN" | "CHAT_SEND_PLAIN_FORBIDDEN" => {
-            "You cannot send text in this chat; use :info to check permissions"
+            "这个聊天不允许发送文字；按 :info 查看权限"
         }
         "CHAT_SEND_MEDIA_FORBIDDEN" | "CHAT_SEND_PHOTOS_FORBIDDEN" | "CHAT_SEND_DOCS_FORBIDDEN" => {
-            "This media type is restricted in the chat; use :info to check permissions"
+            "这个聊天限制了该媒体类型；按 :info 查看权限"
         }
-        "USER_BANNED_IN_CHANNEL" => "You are restricted from sending in this group",
-        "USER_IS_BLOCKED" | "YOU_BLOCKED_USER" => {
-            "This user is blocked; check Telegram's block settings"
-        }
-        "CHAT_GUEST_SEND_FORBIDDEN" => "Join this group before sending",
-        "PRIVACY_PREMIUM_REQUIRED" => "This recipient requires Telegram Premium to contact them",
+        "USER_BANNED_IN_CHANNEL" => "你在这个群组里被限制发言",
+        "USER_IS_BLOCKED" | "YOU_BLOCKED_USER" => "这个用户已被屏蔽；请检查 Telegram 的屏蔽设置",
+        "CHAT_GUEST_SEND_FORBIDDEN" => "加入这个群组后才能发言",
+        "PRIVACY_PREMIUM_REQUIRED" => "对方要求 Telegram Premium 才能联系",
         _ => return format!("{error:#}"),
     };
     format!("{hint} ({})", rpc.name)

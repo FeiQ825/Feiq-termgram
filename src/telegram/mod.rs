@@ -2120,6 +2120,19 @@ async fn handle_command(
             requests::refresh_dialogs(client, cache, events, requests).await?;
         }
         TelegramCommand::RefreshDialogPins => cache.dialog_pins.dirty = true,
+        TelegramCommand::ClearMediaCache => match clear_media_cache(&cache.media_root).await {
+            Ok(freed_bytes) => {
+                cache.download_dir = None;
+                events
+                    .send(NetworkEvent::MediaCacheCleared { freed_bytes })
+                    .await?;
+            }
+            Err(error) => {
+                events
+                    .send(NetworkEvent::Error(format!("清理下载缓存失败：{error:#}")))
+                    .await?;
+            }
+        },
         TelegramCommand::SetOnline(online) => {
             cache.presence.wanted.send_replace(online);
         }
@@ -2456,6 +2469,42 @@ async fn ensure_download_dir(cache: &mut WorkerCache) -> Result<PathBuf> {
     .await?;
     cache.download_dir = Some(root.clone());
     Ok(root)
+}
+
+async fn clear_media_cache(root: &Path) -> Result<u64> {
+    let root = root.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let metadata = match std::fs::symlink_metadata(&root) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(error) => return Err(error.into()),
+        };
+        if metadata.file_type().is_symlink() {
+            bail!("媒体缓存目录是符号链接，拒绝清理");
+        }
+        if !metadata.is_dir() {
+            bail!("媒体缓存路径不是目录");
+        }
+        let bytes = directory_size(&root)?;
+        std::fs::remove_dir_all(&root)?;
+        Ok(bytes)
+    })
+    .await
+    .context("media cleanup worker failed")?
+}
+
+fn directory_size(path: &Path) -> std::io::Result<u64> {
+    let mut total = 0_u64;
+    for entry in std::fs::read_dir(path)? {
+        let entry = entry?;
+        let metadata = std::fs::symlink_metadata(entry.path())?;
+        if metadata.is_dir() {
+            total = total.saturating_add(directory_size(&entry.path())?);
+        } else if metadata.is_file() {
+            total = total.saturating_add(metadata.len());
+        }
+    }
+    Ok(total)
 }
 
 async fn unique_download_path(
@@ -3274,9 +3323,10 @@ mod tests {
         MIN_QR_REFRESH_DELAY, TRANSIENT_SENDER_NAME_LIMIT, TelegramLink,
         UNRESOLVED_REFRESH_COOLDOWN, WorkerCache, advance_dialog_watermark, attachment_from_media,
         base64_url_no_pad, begin_unresolved_refresh, cache_message_sender, cache_sender_name,
-        cache_username, contains_login_token_update, hydrate_reply_sender, normalize_message_url,
-        parse_telegram_link, qr_login_url, qr_refresh_delay, reconcile_dialog_snapshot,
-        sanitize_download_name, take_auth_interruption, username_or_sender, utf16_entity_text,
+        cache_username, clear_media_cache, contains_login_token_update, hydrate_reply_sender,
+        normalize_message_url, parse_telegram_link, qr_login_url, qr_refresh_delay,
+        reconcile_dialog_snapshot, sanitize_download_name, take_auth_interruption,
+        username_or_sender, utf16_entity_text,
     };
 
     #[test]
@@ -3700,5 +3750,15 @@ mod tests {
             cache.names.get(&linked_peer).map(String::as_str),
             Some("Linked group")
         );
+    }
+
+    #[tokio::test]
+    async fn media_cache_cleanup_reports_and_removes_downloads() {
+        let root = tempfile::tempdir().unwrap().path().join("media");
+        std::fs::create_dir_all(root.join("account")).unwrap();
+        std::fs::write(root.join("account").join("clip.mp4"), b"123456").unwrap();
+        let freed = clear_media_cache(&root).await.unwrap();
+        assert_eq!(freed, 6);
+        assert!(!root.exists());
     }
 }

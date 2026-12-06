@@ -3,7 +3,7 @@ use crate::{
     actions::Action,
     chat_info::{Content, Info},
     event::{ConnectionStatus, NetworkEvent},
-    model::{sanitize_terminal_line, sanitize_terminal_text},
+    model::{ChatKind, sanitize_terminal_line, sanitize_terminal_text},
 };
 use std::{
     collections::BTreeMap,
@@ -225,7 +225,52 @@ impl App {
         }
     }
 
+    /// Broadcast channels are read-only unless Telegram reports posting rights.
+    /// While the permission snapshot is missing, treat the channel as read-only
+    /// so the composer never invites a write that the server will reject.
     #[must_use]
+    pub fn chat_is_read_only(&self, chat_id: i64) -> bool {
+        let Some(chat) = self.chats.iter().find(|chat| chat.id == chat_id) else {
+            return false;
+        };
+        if chat.kind != ChatKind::Channel {
+            return false;
+        }
+        let now = chrono::Utc::now().timestamp();
+        self.chat_info
+            .entries
+            .get(&chat_id)
+            .filter(|entry| entry.error.is_none())
+            .and_then(|entry| entry.info.as_ref())
+            .map_or(true, |info| info.restriction(Content::Text, now).is_some())
+    }
+
+    #[must_use]
+    pub fn read_only_reason(&self, chat_id: i64) -> String {
+        let now = chrono::Utc::now().timestamp();
+        self.chat_info
+            .entries
+            .get(&chat_id)
+            .filter(|entry| entry.error.is_none())
+            .and_then(|entry| entry.info.as_ref())
+            .and_then(|info| info.restriction(Content::Text, now))
+            .unwrap_or_else(|| "频道仅管理员可发言".to_owned())
+    }
+
+    /// Refuse writes in a read-only channel and explain why. Returns true when
+    /// the conversation is writable.
+    pub fn ensure_chat_writable(&mut self, chat_id: i64) -> bool {
+        if self.chat_is_read_only(chat_id) {
+            let reason = self.read_only_reason(chat_id);
+            self.mode = super::Mode::Navigate;
+            self.focus = super::Focus::Conversation;
+            self.status_message = Some(format!("{reason} · 频道只能阅读"));
+            false
+        } else {
+            true
+        }
+    }
+
     pub fn draft_restriction(&self, chat_id: i64) -> Option<String> {
         let info = self
             .chat_info

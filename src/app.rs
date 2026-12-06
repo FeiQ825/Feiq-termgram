@@ -31,6 +31,7 @@ pub(crate) mod stickers;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use yazi_term::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
@@ -351,7 +352,12 @@ pub struct App {
     downloading_attachments: BTreeMap<(ChatId, i32), u64>,
     next_download_request_id: u64,
     reveal_after_download: BTreeSet<(ChatId, i32)>,
+    open_after_download: BTreeSet<(ChatId, i32)>,
     downloaded_attachments: BTreeMap<(ChatId, i32), PathBuf>,
+    last_message_click: Option<(ChatId, i32, Instant)>,
+    /// Time of the last non-ASCII text commit. A candidate-confirming Enter
+    /// that the terminal forwards immediately afterwards must not send.
+    ime_commit_at: Option<Instant>,
     pending_telegram_link: Option<String>,
     /// Chats reached through links are kept until a dialog snapshot contains
     /// them, so a refresh cannot collapse the newly opened conversation.
@@ -476,7 +482,10 @@ impl Default for App {
             downloading_attachments: BTreeMap::new(),
             next_download_request_id: 1,
             reveal_after_download: BTreeSet::new(),
+            open_after_download: BTreeSet::new(),
             downloaded_attachments: BTreeMap::new(),
+            last_message_click: None,
+            ime_commit_at: None,
             pending_telegram_link: None,
             linked_chat_ids: BTreeSet::new(),
             message_hit_regions: Vec::new(),
@@ -700,6 +709,49 @@ impl App {
                 Mode::Navigate => Context::Conversation,
             }
         };
+        // In text contexts, a key that carries committed text (including an
+        // IME result) must insert that text before shortcut resolution. This
+        // keeps Chinese input from firing a printable-key binding and lets a
+        // multi-character IME commit arrive as one edit.
+        let text_context = matches!(
+            context,
+            crate::keymap::Context::Compose
+                | crate::keymap::Context::Edit
+                | crate::keymap::Context::Command
+        ) || (context == crate::keymap::Context::Search && self.search.editing)
+            || (context == crate::keymap::Context::Help && self.help.editing)
+            || self.mode == Mode::Filter;
+        if text_context {
+            if matches!(key.code, yazi_term::event::KeyCode::Enter)
+                && self
+                    .ime_commit_at
+                    .is_some_and(|at| at.elapsed() <= Duration::from_millis(90))
+            {
+                self.ime_commit_at = None;
+                return Vec::new();
+            }
+            if key.kind != yazi_term::event::KeyEventKind::Release
+                && !key.modifiers.intersects(
+                    yazi_term::event::Modifiers::CONTROL | yazi_term::event::Modifiers::ALT,
+                )
+                && let Some(text) = key.text(&mut [0; 4])
+            {
+                let text = text
+                    .chars()
+                    .filter(|character| !character.is_control())
+                    .collect::<String>();
+                if !text.is_empty() {
+                    self.keymap.reset();
+                    if text.chars().any(|character| !character.is_ascii()) {
+                        self.ime_commit_at = Some(Instant::now());
+                    }
+                    return text
+                        .chars()
+                        .flat_map(|character| self.handle_action(KeyAction::Character(character)))
+                        .collect();
+                }
+            }
+        }
         match self.keymap.feed(context, key) {
             Resolution::Action { run, count } => {
                 if ((self.mode == Mode::Invite && run == Action::Open)
@@ -873,6 +925,32 @@ impl App {
             Action::Search => return self.open_search(),
             Action::ChatColor => return self.begin_color_picker(false),
             Action::FolderColor => return self.begin_color_picker(true),
+            Action::ViewAll
+            | Action::ViewUnread
+            | Action::ViewDirect
+            | Action::ViewGroups
+            | Action::ViewChannels => {
+                self.folder_id = match run {
+                    Action::ViewAll => 0,
+                    Action::ViewUnread => crate::folders::Folder::UNREAD_ID,
+                    Action::ViewDirect => crate::folders::Folder::DIRECT_ID,
+                    Action::ViewGroups => crate::folders::Folder::GROUPS_ID,
+                    Action::ViewChannels => crate::folders::Folder::CHANNELS_ID,
+                    _ => 0,
+                };
+                self.selected_chat = 0;
+                self.focus = Focus::Chats;
+                self.narrow_conversation = false;
+                self.mode = Mode::Navigate;
+                self.status_message = Some(format!(
+                    "分类：{}",
+                    self.folders
+                        .iter()
+                        .find(|folder| folder.id == self.folder_id)
+                        .map_or("全部聊天", |folder| folder.title.as_str())
+                ));
+                return Vec::new();
+            }
             Action::FolderNext | Action::FolderPrevious => {
                 let current = self
                     .folders
@@ -1299,8 +1377,7 @@ impl App {
                         return Vec::new();
                     };
                     self.settings_selection = selection;
-                    self.toggle_selected_setting();
-                    Vec::new()
+                    self.activate_selected_setting()
                 }
                 _ => Vec::new(),
             };
@@ -1375,6 +1452,21 @@ impl App {
                     self.mode = Mode::Navigate;
                     self.select_message_id(message_id, false);
                     self.selected_action = action_index.unwrap_or(0);
+                    let now = Instant::now();
+                    let double_click = self.last_message_click.is_some_and(|(chat_id, id, at)| {
+                        chat_id == self.active_chat_id.unwrap_or_default()
+                            && id == message_id
+                            && now.duration_since(at) <= Duration::from_millis(450)
+                    }) && self
+                        .active_messages()
+                        .iter()
+                        .find(|message| message.id == message_id)
+                        .is_some_and(|message| message.attachment.is_some());
+                    self.last_message_click =
+                        Some((self.active_chat_id.unwrap_or_default(), message_id, now));
+                    if double_click {
+                        return self.preview_selected_media();
+                    }
                     if action_index.is_some()
                         && self
                             .active_messages()
@@ -1387,6 +1479,8 @@ impl App {
                                         MessageAction::Reply
                                             | MessageAction::Spoilers
                                             | MessageAction::ExpandQuote
+                                            | MessageAction::Link(_)
+                                            | MessageAction::Button(_)
                                     )
                                 )
                             })
@@ -1683,6 +1777,19 @@ impl App {
                     self.older_motion = None;
                     self.status_message = Some(error);
                 }
+                Vec::new()
+            }
+            NetworkEvent::MediaCacheCleared { freed_bytes } => {
+                self.media_previews.clear();
+                self.media_slots.clear();
+                self.downloaded_attachments.clear();
+                self.reveal_after_download.clear();
+                self.open_after_download.clear();
+                self.downloading_attachments.clear();
+                self.status_message = Some(format!(
+                    "已清理下载缓存，释放 {}",
+                    format_bytes(freed_bytes)
+                ));
                 Vec::new()
             }
             NetworkEvent::Folders(mut folders) => {
@@ -2056,6 +2163,10 @@ impl App {
                 self.downloading_attachments.remove(&(chat_id, message_id));
                 self.downloaded_attachments
                     .insert((chat_id, message_id), path.clone());
+                if self.open_after_download.remove(&(chat_id, message_id)) {
+                    self.open_download(&path);
+                    return Vec::new();
+                }
                 if self.reveal_after_download.remove(&(chat_id, message_id)) {
                     self.reveal_download(&path);
                     return Vec::new();
@@ -2080,6 +2191,7 @@ impl App {
                 }
                 self.downloading_attachments.remove(&(chat_id, message_id));
                 self.reveal_after_download.remove(&(chat_id, message_id));
+                self.open_after_download.remove(&(chat_id, message_id));
                 self.status_message = Some(format!(
                     "Download failed: {}",
                     sanitize_terminal_line(&error)
@@ -3056,10 +3168,10 @@ impl App {
                 self.settings_selection = self.settings_selection.saturating_sub(1);
             }
             KeyAction::Down | KeyAction::Character('j') => {
-                self.settings_selection = self.settings_selection.saturating_add(1).min(4);
+                self.settings_selection = self.settings_selection.saturating_add(1).min(5);
             }
             KeyAction::Enter | KeyAction::Left | KeyAction::Right | KeyAction::Character(' ') => {
-                self.toggle_selected_setting();
+                return self.activate_selected_setting();
             }
             KeyAction::Character('u') => {
                 self.settings_selection = 0;
@@ -3080,6 +3192,10 @@ impl App {
             KeyAction::Character('i') => {
                 self.settings_selection = 4;
                 self.toggle_selected_setting();
+            }
+            KeyAction::Character('x') => {
+                self.settings_selection = 5;
+                return self.activate_selected_setting();
             }
             KeyAction::Redraw => self.force_redraw = true,
             _ => {}
@@ -3236,6 +3352,15 @@ impl App {
             force_redraw: true,
             ..Self::default()
         };
+    }
+
+    fn activate_selected_setting(&mut self) -> Vec<TelegramCommand> {
+        if self.settings_selection == 5 {
+            self.status_message = Some("正在清理下载缓存…".to_owned());
+            return vec![TelegramCommand::ClearMediaCache];
+        }
+        self.toggle_selected_setting();
+        Vec::new()
     }
 
     fn toggle_selected_setting(&mut self) {
@@ -3479,6 +3604,9 @@ impl App {
         let Some(chat_id) = self.active_chat_id else {
             return Vec::new();
         };
+        if !self.ensure_chat_writable(chat_id) {
+            return Vec::new();
+        }
         let target = self
             .messages
             .get(&chat_id)
@@ -5158,6 +5286,39 @@ fn reveal_path(path: &Path) -> std::io::Result<()> {
     reveal_path_platform(path)
 }
 
+fn open_path(path: &Path) -> std::io::Result<()> {
+    if !path.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "downloaded file no longer exists",
+        ));
+    }
+    open_path_platform(path)
+}
+
+#[cfg(target_os = "macos")]
+fn open_path_platform(path: &Path) -> std::io::Result<()> {
+    spawn_detached(Command::new("open").arg("--").arg(path))
+}
+
+#[cfg(target_os = "linux")]
+fn open_path_platform(path: &Path) -> std::io::Result<()> {
+    spawn_detached(Command::new("xdg-open").arg(path))
+}
+
+#[cfg(target_os = "windows")]
+fn open_path_platform(path: &Path) -> std::io::Result<()> {
+    spawn_detached(Command::new("cmd").args(["/C", "start", ""]).arg(path))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+fn open_path_platform(_path: &Path) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "opening files is unsupported on this platform",
+    ))
+}
+
 #[cfg(target_os = "macos")]
 fn reveal_path_platform(path: &Path) -> std::io::Result<()> {
     spawn_detached(Command::new("open").arg("-R").arg("--").arg(path))
@@ -5314,6 +5475,21 @@ fn attachments_match(left: Option<&Attachment>, right: Option<&Attachment>) -> b
                 || left.file_name == right.file_name
         }
         _ => false,
+    }
+}
+
+fn format_bytes(bytes: u64) -> String {
+    const KIB: u64 = 1024;
+    const MIB: u64 = KIB * 1024;
+    const GIB: u64 = MIB * 1024;
+    if bytes >= GIB {
+        format!("{:.1} GB", bytes as f64 / GIB as f64)
+    } else if bytes >= MIB {
+        format!("{:.1} MB", bytes as f64 / MIB as f64)
+    } else if bytes >= KIB {
+        format!("{:.0} KB", bytes as f64 / KIB as f64)
+    } else {
+        format!("{bytes} B")
     }
 }
 
@@ -10789,5 +10965,115 @@ mod tests {
                 .is_some_and(|message| message.contains("代理地址无效"))
         );
         assert_eq!(app.settings().proxy, "");
+    }
+
+    #[test]
+    fn broadcast_channel_is_read_only_until_posting_rights_arrive() {
+        let mut app = App::new();
+        app.screen = Screen::Main;
+        let mut channel = chat(1, "频道");
+        channel.kind = ChatKind::Channel;
+        app.chats.push(channel);
+        app.active_chat_id = Some(1);
+        app.focus = Focus::Conversation;
+        app.mode = Mode::Navigate;
+        assert!(app.chat_is_read_only(1));
+        assert!(app.start_composing().is_empty());
+        assert_ne!(app.mode, Mode::Compose);
+        assert!(
+            app.status_message
+                .as_ref()
+                .is_some_and(|message| message.contains("频道只能阅读"))
+        );
+
+        app.chat_info.entries.insert(
+            1,
+            crate::app::chat_info::Entry {
+                info: Some(crate::chat_info::Info::default()),
+                error: None,
+                at: std::time::Instant::now(),
+                stale: false,
+            },
+        );
+        assert!(!app.chat_is_read_only(1));
+    }
+
+    #[test]
+    fn settings_cleanup_requests_media_cache_removal_and_reports_it() {
+        let mut app = App::new();
+        app.screen = Screen::Main;
+        app.mode = Mode::Settings;
+        app.settings_selection = 5;
+        assert_eq!(
+            app.handle_action(KeyAction::Enter),
+            [TelegramCommand::ClearMediaCache]
+        );
+        app.handle_network(NetworkEvent::MediaCacheCleared {
+            freed_bytes: 2 * 1024 * 1024,
+        });
+        assert!(
+            app.status_message
+                .as_ref()
+                .is_some_and(|message| message.contains("已清理下载缓存"))
+        );
+    }
+
+    #[test]
+    fn video_preview_downloads_before_opening_externally() {
+        let mut app = App::new();
+        app.screen = Screen::Main;
+        app.chats.push(chat(1, "Alice"));
+        app.active_chat_id = Some(1);
+        app.mode = Mode::Navigate;
+        app.focus = Focus::Conversation;
+        let mut media = message(10, 1, "", false);
+        media.attachment = Some(Attachment {
+            source_id: Some(9),
+            kind: AttachmentKind::Video,
+            file_name: Some("clip.mp4".to_owned()),
+            mime_type: Some("video/mp4".to_owned()),
+            size: Some(1024),
+            fallback_emoji: None,
+        });
+        app.messages.insert(1, vec![media]);
+        app.selected_message = Some(10);
+        let commands = app.preview_selected_media();
+        assert!(matches!(
+            commands.as_slice(),
+            [TelegramCommand::DownloadAttachment {
+                chat_id: 1,
+                message_id: 10,
+                ..
+            }]
+        ));
+        assert!(app.open_after_download.contains(&(1, 10)));
+    }
+
+    #[test]
+    fn ime_text_wins_over_printable_shortcut_in_compose() {
+        let mut app = App::new();
+        app.screen = Screen::Main;
+        app.chats.push(chat(1, "Alice"));
+        app.active_chat_id = Some(1);
+        app.keymap = crate::keymap::Keymap::parse(
+            "return { keymap={{context='compose',on={'x'},run='send'}} }",
+        )
+        .unwrap();
+        app.start_composing();
+        let mut event = yazi_term::event::KeyEvent::new(
+            yazi_term::event::KeyCode::Char('x'),
+            yazi_term::event::Modifiers::empty(),
+        );
+        event.text = "中".into();
+        app.handle_key(&event);
+        assert_eq!(app.mode, Mode::Compose);
+        assert_eq!(app.active_draft().unwrap().value(), "中");
+        let enter = yazi_term::event::KeyEvent::new(
+            yazi_term::event::KeyCode::Enter,
+            yazi_term::event::Modifiers::empty(),
+        );
+        app.handle_key(&enter);
+        assert_eq!(app.mode, Mode::Compose);
+        assert_eq!(app.active_draft().unwrap().value(), "中");
     }
 }

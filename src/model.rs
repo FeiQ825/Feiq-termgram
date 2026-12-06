@@ -66,6 +66,32 @@ impl Attachment {
                 .is_some_and(|mime| mime.starts_with("image/"))
     }
 
+    /// Files the terminal cannot render itself but the desktop can open.
+    #[must_use]
+    pub fn opens_externally(&self) -> bool {
+        if matches!(self.kind, AttachmentKind::Video | AttachmentKind::Audio) {
+            return true;
+        }
+        if self.mime_type.as_deref().is_some_and(|mime| {
+            mime.starts_with("video/")
+                || mime.starts_with("audio/")
+                || mime.starts_with("text/")
+                || mime == "application/pdf"
+                || mime == "application/json"
+        }) {
+            return true;
+        }
+        self.file_name.as_deref().is_some_and(|name| {
+            let name = name.to_ascii_lowercase();
+            [
+                ".txt", ".md", ".log", ".json", ".csv", ".pdf", ".mp4", ".mov", ".mkv", ".webm",
+                ".mp3", ".m4a", ".flac", ".wav",
+            ]
+            .iter()
+            .any(|extension| name.ends_with(extension))
+        })
+    }
+
     /// Telegram supplies raster thumbnails for animated/vector stickers.
     #[must_use]
     pub fn preview_uses_thumbnail(&self) -> bool {
