@@ -51,9 +51,15 @@ impl App {
         };
         let key = (chat_id, message_id);
         let path = self.downloaded_attachments.get(&key).cloned().or_else(|| {
-            self.media_previews
-                .get(&key)
-                .and_then(|preview| preview.path.clone())
+            // A video's media preview is only its poster frame; opening
+            // that instead of the video would be wrong.
+            (!attachment.preview_uses_thumbnail())
+                .then(|| {
+                    self.media_previews
+                        .get(&key)
+                        .and_then(|preview| preview.path.clone())
+                })
+                .flatten()
         });
         if let Some(path) = path.filter(|path| path.is_file()) {
             self.open_download(&path);
