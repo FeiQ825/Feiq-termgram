@@ -2120,6 +2120,46 @@ async fn handle_command(
             requests::refresh_dialogs(client, cache, events, requests).await?;
         }
         TelegramCommand::RefreshDialogPins => cache.dialog_pins.dirty = true,
+        TelegramCommand::OpenChannelComments {
+            chat_id,
+            message_id,
+            request_id,
+        } => match open_channel_comments(client, cache, chat_id, message_id).await {
+            Ok((chat, message)) => {
+                events
+                    .send(NetworkEvent::ChannelCommentsReady {
+                        request_id,
+                        chat,
+                        message,
+                    })
+                    .await?;
+            }
+            Err(error) => {
+                events
+                    .send(NetworkEvent::ChannelCommentsFailed {
+                        request_id,
+                        error: format!("{error:#}"),
+                    })
+                    .await?;
+            }
+        },
+        TelegramCommand::ClearChatMedia { chat_id } => {
+            match clear_chat_media(&cache.media_root, chat_id).await {
+                Ok(freed_bytes) => {
+                    events
+                        .send(NetworkEvent::ChatMediaCleared {
+                            chat_id,
+                            freed_bytes,
+                        })
+                        .await?;
+                }
+                Err(error) => {
+                    events
+                        .send(NetworkEvent::Error(format!("清理聊天附件失败：{error:#}")))
+                        .await?;
+                }
+            }
+        }
         TelegramCommand::ClearMediaCache => match clear_media_cache(&cache.media_root).await {
             Ok(freed_bytes) => {
                 cache.download_dir = None;
@@ -2493,6 +2533,41 @@ async fn clear_media_cache(root: &Path) -> Result<u64> {
     .context("media cleanup worker failed")?
 }
 
+async fn clear_chat_media(root: &Path, chat_id: ChatId) -> Result<u64> {
+    let root = root.to_owned();
+    tokio::task::spawn_blocking(move || {
+        if !root.exists() {
+            return Ok(0);
+        }
+        let prefix = format!("{chat_id}_");
+        let mut freed = 0_u64;
+        clear_chat_media_dir(&root, &prefix, &mut freed)?;
+        Ok(freed)
+    })
+    .await
+    .context("chat media cleanup worker failed")?
+}
+
+fn clear_chat_media_dir(path: &Path, prefix: &str, freed: &mut u64) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(path)? {
+        let entry = entry?;
+        let metadata = std::fs::symlink_metadata(entry.path())?;
+        if metadata.is_dir() {
+            clear_chat_media_dir(&entry.path(), prefix, freed)?;
+        } else if metadata.is_file() {
+            let delete = entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with(prefix));
+            if delete {
+                *freed = freed.saturating_add(metadata.len());
+                std::fs::remove_file(entry.path())?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn directory_size(path: &Path) -> std::io::Result<u64> {
     let mut total = 0_u64;
     for entry in std::fs::read_dir(path)? {
@@ -2610,6 +2685,70 @@ fn is_windows_reserved_base(base: &str) -> bool {
             .is_some_and(|number| {
                 matches!(number, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
             })
+}
+
+async fn open_channel_comments(
+    client: &Client,
+    cache: &mut WorkerCache,
+    chat_id: ChatId,
+    message_id: i32,
+) -> Result<(Chat, Option<Message>)> {
+    let peer = cache
+        .peers
+        .get(&chat_id)
+        .cloned()
+        .context("频道还不在当前会话缓存中，请先刷新")?;
+    let result = client
+        .invoke(&tl::functions::messages::GetDiscussionMessage {
+            peer: peer.into(),
+            msg_id: message_id,
+        })
+        .await
+        .context("无法获取评论区，可能这个频道没有开启讨论")?;
+    let tl::enums::messages::DiscussionMessage::Message(discussion) = result;
+    let raw_chat = discussion.chats.first().context("评论区不可用")?.clone();
+    let group = Peer::from_raw(client, raw_chat);
+    let group_ref = group
+        .to_ref()
+        .await
+        .map_err(anyhow::Error::from_boxed)?
+        .context("评论区无法定位")?;
+    let group_id = group_ref
+        .id
+        .bot_api_dialog_id()
+        .context("评论区没有稳定标识")?;
+    let title = peer_display_name(&group);
+    cache.peers.insert(group_id, group_ref);
+    cache.remember_linked_peer(group_id);
+    cache_sender_name(cache, group_ref.id, title.clone());
+    let raw_message = discussion.messages.first().context("这条帖子还没有评论")?;
+    let discussion_id = raw_message.id();
+    let telegram_message = client
+        .get_messages_by_id(group_ref, &[discussion_id])
+        .await
+        .context("无法读取评论消息")?
+        .pop()
+        .flatten();
+    let message = telegram_message
+        .as_ref()
+        .map(|message| map_message(message, cache))
+        .transpose()?;
+    let chat = Chat {
+        read_inbox_max_id: Some(0),
+        membership: crate::folders::ChatMembership::default(),
+        id: group_id,
+        title,
+        kind: match &group {
+            Peer::User(_) => ChatKind::Direct,
+            Peer::Group(_) => ChatKind::Group,
+            Peer::Channel(_) => ChatKind::Channel,
+        },
+        unread: 0,
+        last_message_id: None,
+        last_message: String::new(),
+        last_activity: None,
+    };
+    Ok((chat, message))
 }
 
 async fn resolve_telegram_link(

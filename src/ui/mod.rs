@@ -3,6 +3,7 @@ mod chat_info;
 mod chats;
 mod commands;
 mod completion;
+mod context_menu;
 mod deletion;
 mod editing;
 mod entities;
@@ -18,6 +19,7 @@ mod search;
 mod staging;
 mod statusline;
 mod stickers;
+mod text_view;
 mod transcript;
 mod wrapping;
 use chrono::Local;
@@ -98,6 +100,12 @@ pub fn render(frame: &mut Frame<'_>, app: &mut AppState) {
     }
     if app.proxy_edit().is_some() {
         render_proxy_dialog(frame, area, app);
+    }
+    if app.context_menu.is_some() {
+        context_menu::render(frame, area, app);
+    }
+    if app.text_view.is_some() {
+        text_view::render(frame, area, app);
     }
 }
 
@@ -995,7 +1003,7 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
 }
 
 fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
-    let popup = centered(area, area.width.min(84), area.height.min(32));
+    let popup = centered(area, area.width.min(84), area.height.min(36));
     frame.render_widget(Clear, popup);
     let block = Block::new()
         .borders(Borders::ALL)
@@ -1006,6 +1014,11 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     frame.render_widget(block, popup);
 
     let settings = app.settings();
+    let notifications = settings
+        .notifications_enabled
+        .unwrap_or(app.keymap.notifications.enabled);
+    let show_online = settings.show_online.unwrap_or(app.keymap.presence.online);
+    let sidebar_width = settings.sidebar_width.unwrap_or(app.keymap.sidebar.width);
     let rows = [
         (
             "自动检查更新",
@@ -1013,21 +1026,24 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                 "开"
             } else {
                 "关"
-            },
+            }
+            .to_owned(),
         ),
         (
             "更新通道",
             match settings.release_channel {
                 crate::config::ReleaseChannel::Stable => "稳定版",
                 crate::config::ReleaseChannel::Prerelease => "预发布版",
-            },
+            }
+            .to_owned(),
         ),
         (
             "下载文件处理",
             match settings.download_behavior {
                 DownloadBehavior::CacheOnly => "只保留缓存",
                 DownloadBehavior::RevealOnActivation => "下载后在访达中显示",
-            },
+            }
+            .to_owned(),
         ),
         (
             "消息编号",
@@ -1035,7 +1051,8 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                 "显示"
             } else {
                 "隐藏"
-            },
+            }
+            .to_owned(),
         ),
         (
             "图片显示",
@@ -1043,9 +1060,16 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                 "内嵌"
             } else {
                 "仅占位"
-            },
+            }
+            .to_owned(),
         ),
-        ("清理下载缓存", "Enter 执行"),
+        (
+            "桌面通知",
+            if notifications { "开" } else { "关" }.to_owned(),
+        ),
+        ("显示在线", if show_online { "是" } else { "否" }.to_owned()),
+        ("侧栏宽度", format!("{sidebar_width} 列")),
+        ("清理下载缓存", "Enter 执行".to_owned()),
     ];
     let width = usize::from(inner.width.saturating_sub(4));
     let section = |text: &'static str| {
@@ -1076,6 +1100,11 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         }
         if index == 5 {
             lines.push(Line::from(""));
+            lines.push(section("通知与界面"));
+            row = row.saturating_add(2);
+        }
+        if index == 8 {
+            lines.push(Line::from(""));
             lines.push(section("存储"));
             row = row.saturating_add(2);
         }
@@ -1084,7 +1113,7 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         let content_width = width.saturating_sub(UnicodeWidthStr::width(prefix));
         let gap = content_width
             .saturating_sub(UnicodeWidthStr::width(label))
-            .saturating_sub(UnicodeWidthStr::width(value))
+            .saturating_sub(UnicodeWidthStr::width(value.as_str()))
             .max(1);
         let style = if selected {
             Style::default().fg(Color::Black).bg(ACCENT).bold()
@@ -1532,6 +1561,7 @@ mod tests {
     use ratatui::style::Color;
     use ratatui::{Terminal, backend::TestBackend};
     use unicode_width::UnicodeWidthStr;
+    use yazi_term::event::{Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
     use super::{
         buffer_text, cells_text, editor_lines, input_cursor, qr_pair_symbol, render,
@@ -2019,23 +2049,23 @@ mod tests {
             terminal.draw(|frame| render(frame, &mut app)).unwrap();
             let buffer = terminal.backend().buffer();
             let first_time = (19..24)
-                .map(|x| buffer[(x, 1)].symbol())
+                .map(|x| buffer[(x, 2)].symbol())
                 .collect::<String>();
             let second_time = (19..24)
-                .map(|x| buffer[(x, 2)].symbol())
+                .map(|x| buffer[(x, 3)].symbol())
                 .collect::<String>();
             assert_eq!(first_time, second_time);
             assert!(first_time.contains(':'));
-            assert_eq!(buffer[(19, 1)].fg, Color::Cyan);
-            assert_eq!(buffer[(28, 1)].fg, Color::Yellow);
-            assert_eq!(buffer[(28, 1)].symbol(), "2");
+            assert_eq!(buffer[(19, 2)].fg, Color::Cyan);
+            assert_eq!(buffer[(28, 2)].fg, Color::Yellow);
+            assert_eq!(buffer[(28, 2)].symbol(), "2");
             assert_eq!(
                 (25..29)
-                    .map(|x| buffer[(x, 2)].symbol())
+                    .map(|x| buffer[(x, 3)].symbol())
                     .collect::<String>(),
                 "999+"
             );
-            assert_eq!(buffer[(if nerd_font { 5 } else { 3 }, 1)].fg, Color::Red);
+            assert_eq!(buffer[(if nerd_font { 5 } else { 3 }, 2)].fg, Color::Red);
         }
     }
 
@@ -2404,6 +2434,49 @@ mod tests {
     }
 
     #[test]
+    fn chat_tabs_are_visible_and_clickable() {
+        let mut app = populated_app();
+        app.set_tab_hit_regions(Vec::new());
+        let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        terminal.draw(|frame| render(frame, &mut app)).unwrap();
+        let text = buffer_text(terminal.backend().buffer());
+        for label in ["全部", "未读", "私聊", "群组", "频道"] {
+            assert!(text.contains(label), "{label}: {text}");
+        }
+        assert!(
+            app.handle_mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 22,
+                row: 1,
+                modifiers: Modifiers::empty(),
+            })
+            .is_empty()
+        );
+        assert_eq!(app.folder_id, crate::folders::Folder::CHANNELS_ID);
+    }
+
+    #[test]
+    fn private_outgoing_messages_show_sent_and_read_markers() {
+        let mut app = populated_app();
+        app.chats[0].kind = ChatKind::Direct;
+        app.active_chat_id = Some(7);
+        let message_id = {
+            let message = &mut app.messages.get_mut(&7).unwrap()[0];
+            message.outgoing = true;
+            message.delivery = Delivery::Sent;
+            message.id
+        };
+        let sent = render_text(&app, 100, 30);
+        assert!(sent.contains("已发送"), "{sent}");
+        app.handle_network(crate::event::NetworkEvent::MessagesRead {
+            chat_id: 7,
+            max_id: message_id,
+        });
+        let read = render_text(&app, 100, 30);
+        assert!(read.contains("已读"), "{read}");
+    }
+
+    #[test]
     fn read_only_channel_hides_the_composer() {
         let mut app = populated_app();
         app.chats[0].kind = ChatKind::Channel;
@@ -2441,6 +2514,9 @@ mod tests {
         assert!(output.contains("图片显示"));
         assert!(output.contains("内嵌"));
         assert!(output.contains("清理下载缓存"));
+        assert!(output.contains("桌面通知"));
+        assert!(output.contains("显示在线"));
+        assert!(output.contains("侧栏宽度"));
     }
 
     #[test]

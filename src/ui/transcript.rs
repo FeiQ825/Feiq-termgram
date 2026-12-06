@@ -3,7 +3,7 @@
 use super::{ACCENT, MUTED, icons::Icons, truncate_cells, wrap_cells};
 use crate::{
     app::{AppState, MessageAction},
-    model::{Attachment, AttachmentKind, Message, MessageButtonKind},
+    model::{Attachment, AttachmentKind, ChatKind, Message, MessageButtonKind},
 };
 use ratatui::{
     style::{Color, Modifier, Style},
@@ -32,7 +32,13 @@ pub(super) fn render(message: &Message, width: usize, app: &AppState) -> Rendere
     let icons = Icons(app.keymap.nerd_font);
     let actions = app.message_actions(message);
     let body_width = width.saturating_sub(usize::from(GUTTER_WIDTH)).max(1);
-    let mut lines = header(message, body_width, selected);
+    let direct_chat = app.account_user_id != Some(message.chat_id)
+        && app
+            .chats
+            .iter()
+            .find(|chat| chat.id == message.chat_id)
+            .is_some_and(|chat| chat.kind == ChatKind::Direct);
+    let mut lines = header(message, body_width, selected, direct_chat);
     let mut action_rows = Vec::new();
     if let Some(reply) = &message.reply_to {
         let original = app.reply_message(reply);
@@ -162,11 +168,24 @@ fn action_style(current: bool) -> Style {
     if current { style.bold() } else { style }
 }
 
-fn header(message: &Message, width: usize, selected: bool) -> Vec<Line<'static>> {
-    let label = message.sender_username.as_ref().map_or_else(
+fn header(
+    message: &Message,
+    width: usize,
+    selected: bool,
+    show_delivery: bool,
+) -> Vec<Line<'static>> {
+    let mut label = message.sender_username.as_ref().map_or_else(
         || message.sender.clone(),
         |username| format!("{} · @{username}", message.sender),
     );
+    if show_delivery {
+        label.push_str(match message.delivery {
+            crate::model::Delivery::Pending => " · 发送中",
+            crate::model::Delivery::Sent => " · 已发送",
+            crate::model::Delivery::Read => " · 已读",
+            crate::model::Delivery::Failed => " · 失败",
+        });
+    }
     super::wrapping::ranges(&label, width, true)
         .into_iter()
         .map(|row| {

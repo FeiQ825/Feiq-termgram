@@ -66,6 +66,27 @@ impl Attachment {
                 .is_some_and(|mime| mime.starts_with("image/"))
     }
 
+    /// Plain-text files can be shown inside the terminal.
+    #[must_use]
+    pub fn is_text(&self) -> bool {
+        if self
+            .mime_type
+            .as_deref()
+            .is_some_and(|mime| mime.starts_with("text/"))
+        {
+            return true;
+        }
+        self.file_name.as_deref().is_some_and(|name| {
+            let name = name.to_ascii_lowercase();
+            [
+                ".txt", ".md", ".log", ".json", ".csv", ".rs", ".py", ".js", ".ts", ".toml",
+                ".yaml", ".yml", ".ini", ".conf", ".sh",
+            ]
+            .iter()
+            .any(|extension| name.ends_with(extension))
+        })
+    }
+
     /// Files the terminal cannot render itself but the desktop can open.
     #[must_use]
     pub fn opens_externally(&self) -> bool {

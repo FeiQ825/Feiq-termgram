@@ -98,6 +98,12 @@ pub struct Settings {
     /// Render supported images inline. Overrides the Lua `messages.images`
     /// option so basic display preferences live on the settings page.
     pub inline_images: bool,
+    /// Desktop notifications for new messages. None follows config.lua.
+    pub notifications_enabled: Option<bool>,
+    /// Report the account as online while the client is running.
+    pub show_online: Option<bool>,
+    /// Chat-list width in terminal columns. None follows config.lua.
+    pub sidebar_width: Option<u16>,
     /// One-based local session slot currently selected for Telegram.
     pub active_account: u8,
     /// Number of local session slots created by the user.
@@ -117,6 +123,9 @@ impl std::fmt::Debug for Settings {
             .field("download_behavior", &self.download_behavior)
             .field("show_message_ids", &self.show_message_ids)
             .field("inline_images", &self.inline_images)
+            .field("notifications_enabled", &self.notifications_enabled)
+            .field("show_online", &self.show_online)
+            .field("sidebar_width", &self.sidebar_width)
             .field("active_account", &self.active_account)
             .field("account_count", &self.account_count)
             .field("proxy", &redact_proxy(&self.proxy))
@@ -148,6 +157,9 @@ impl Default for Settings {
             download_behavior: DownloadBehavior::RevealOnActivation,
             show_message_ids: false,
             inline_images: true,
+            notifications_enabled: None,
+            show_online: None,
+            sidebar_width: None,
             active_account: 1,
             account_count: 1,
             proxy: String::new(),
@@ -231,12 +243,18 @@ impl Settings {
 
     fn serialize(self) -> String {
         format!(
-            "version={SETTINGS_FORMAT_VERSION}\nautomatic_update_checks={}\nrelease_channel={}\ndownload_behavior={}\nshow_message_ids={}\ninline_images={}\nactive_account={}\naccount_count={}\nproxy={}\n",
+            "version={SETTINGS_FORMAT_VERSION}\nautomatic_update_checks={}\nrelease_channel={}\ndownload_behavior={}\nshow_message_ids={}\ninline_images={}\nnotifications_enabled={}\nshow_online={}\nsidebar_width={}\nactive_account={}\naccount_count={}\nproxy={}\n",
             self.automatic_update_checks,
             self.release_channel.persisted(),
             self.download_behavior.persisted(),
             self.show_message_ids,
             self.inline_images,
+            self.notifications_enabled
+                .map_or_else(String::new, |value| value.to_string()),
+            self.show_online
+                .map_or_else(String::new, |value| value.to_string()),
+            self.sidebar_width
+                .map_or_else(String::new, |value| value.to_string()),
             self.active_account,
             self.account_count,
             self.proxy,
@@ -483,6 +501,36 @@ fn parse_settings(text: &str) -> Result<Settings> {
                     "true" => true,
                     "false" => false,
                     _ => bail!("inline_images must be true or false"),
+                };
+            }
+            "notifications_enabled" => {
+                settings.notifications_enabled = match value.trim() {
+                    "" => None,
+                    "true" => Some(true),
+                    "false" => Some(false),
+                    _ => bail!("notifications_enabled must be true, false or empty"),
+                };
+            }
+            "show_online" => {
+                settings.show_online = match value.trim() {
+                    "" => None,
+                    "true" => Some(true),
+                    "false" => Some(false),
+                    _ => bail!("show_online must be true, false or empty"),
+                };
+            }
+            "sidebar_width" => {
+                let value = value.trim();
+                settings.sidebar_width = if value.is_empty() {
+                    None
+                } else {
+                    let width = value
+                        .parse::<u16>()
+                        .context("sidebar_width must be a number")?;
+                    if !(24..=60).contains(&width) {
+                        bail!("sidebar_width must be between 24 and 60");
+                    }
+                    Some(width)
                 };
             }
             "active_account" => {
@@ -897,6 +945,9 @@ mod tests {
             download_behavior: DownloadBehavior::CacheOnly,
             show_message_ids: true,
             inline_images: false,
+            notifications_enabled: Some(false),
+            show_online: Some(false),
+            sidebar_width: Some(40),
             active_account: 2,
             account_count: 3,
             proxy: "socks5://127.0.0.1:9050".to_owned(),

@@ -21,6 +21,9 @@ impl App {
         if attachment.supports_preview() {
             return self.activate_attachment(message.chat_id, message.id, &message);
         }
+        if attachment.is_text() {
+            return self.open_text_attachment(message.chat_id, message.id);
+        }
         if attachment.opens_externally() {
             return self.open_selected_attachment(message.chat_id, message.id);
         }
@@ -28,7 +31,7 @@ impl App {
         Vec::new()
     }
 
-    fn open_selected_attachment(
+    pub(super) fn open_selected_attachment(
         &mut self,
         chat_id: ChatId,
         message_id: i32,

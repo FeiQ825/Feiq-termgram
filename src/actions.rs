@@ -84,6 +84,7 @@ actions! {
     Reply => ("reply", "回复选中的消息"),
     ReplyTarget => ("reply_target", "打开被回复的原消息"),
     OpenLink => ("open_link", "打开选中的链接"),
+    OpenComments => ("open_comments", "打开这条频道帖子的评论区"),
     NextAction => ("next_action", "选择下一个消息操作"),
     PreviousAction => ("previous_action", "选择上一个消息操作"),
     Reactions => ("reactions", "选择表情回应"),

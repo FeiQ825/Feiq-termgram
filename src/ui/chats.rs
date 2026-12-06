@@ -8,7 +8,7 @@ use chrono::Local;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Rect},
-    style::{Modifier, Style},
+    style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Cell, HighlightSpacing, Paragraph, Row, Table, TableState},
 };
@@ -36,6 +36,51 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         focused,
     )
     .title_style(Style::default().fg(app.color(Target::Folder(app.folder_id))));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let tabs = [
+        (0, "全部"),
+        (crate::folders::Folder::UNREAD_ID, "未读"),
+        (crate::folders::Folder::DIRECT_ID, "私聊"),
+        (crate::folders::Folder::GROUPS_ID, "群组"),
+        (crate::folders::Folder::CHANNELS_ID, "频道"),
+    ];
+    let show_tabs = inner.height >= 2 && inner.width >= 12;
+    let list = if show_tabs {
+        let tab_row = Rect::new(inner.x, inner.y, inner.width, 1);
+        let mut spans = Vec::new();
+        let mut regions = Vec::new();
+        let mut column = inner.x;
+        for (id, label) in tabs {
+            let text = label.to_owned();
+            let width = u16::try_from(UnicodeWidthStr::width(text.as_str())).unwrap_or(1);
+            let style = if id == app.folder_id {
+                Style::default().fg(Color::Black).bg(ACCENT).bold()
+            } else if focused {
+                Style::default().fg(MUTED)
+            } else {
+                Style::default().fg(MUTED)
+            };
+            spans.push(Span::styled(text, style));
+            regions.push((column, column.saturating_add(width), tab_row.y, id));
+            column = column.saturating_add(width);
+            spans.push(Span::raw(" "));
+            column = column.saturating_add(1);
+        }
+        app.set_tab_hit_regions(regions);
+        frame.render_widget(Paragraph::new(Line::from(spans)), tab_row);
+        Rect::new(
+            inner.x,
+            inner.y.saturating_add(1),
+            inner.width,
+            inner.height.saturating_sub(1),
+        )
+    } else {
+        app.set_tab_hit_regions(Vec::new());
+        inner
+    };
+
     let visible = app.filtered_chat_indices();
     if visible.is_empty() {
         app.set_chat_hit_regions(Vec::new());
@@ -45,18 +90,17 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             } else {
                 "还没有聊天"
             })
-            .style(Style::default().fg(MUTED))
-            .block(block),
-            area,
+            .style(Style::default().fg(MUTED)),
+            list,
         );
         return;
     }
-    let viewport_height = usize::from(area.height.saturating_sub(2));
+    let viewport_height = usize::from(list.height);
     let selected = app.selected_chat.min(visible.len().saturating_sub(1));
     let start = selected.saturating_add(1).saturating_sub(viewport_height);
     let end = start.saturating_add(viewport_height).min(visible.len());
-    // Borders (2), selection marker (2), time (5), unread (4), column gaps (2).
-    let title_width = usize::from(area.width.saturating_sub(15));
+    // Selection marker (2), time (5), unread (4), column gaps (2).
+    let title_width = usize::from(list.width.saturating_sub(13));
     let now = Local::now();
     let rows = visible[start..end]
         .iter()
@@ -76,9 +120,9 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         .enumerate()
         .map(|(offset, position)| {
             (
-                area.x.saturating_add(1),
-                area.right().saturating_sub(1),
-                area.y.saturating_add(1).saturating_add(clamp_u16(offset)),
+                list.x,
+                list.right(),
+                list.y.saturating_add(clamp_u16(offset)),
                 position,
             )
         })
@@ -93,7 +137,6 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             Constraint::Length(4),
         ],
     )
-    .block(block)
     .column_spacing(1)
     .highlight_spacing(HighlightSpacing::Always)
     .row_highlight_style(Style::default().bold())
@@ -101,7 +144,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         "› ",
         Style::default().fg(if focused { ACCENT } else { MUTED }),
     ));
-    frame.render_stateful_widget(table, area, &mut state);
+    frame.render_stateful_widget(table, list, &mut state);
 }
 
 fn row(

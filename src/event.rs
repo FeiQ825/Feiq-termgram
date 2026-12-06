@@ -301,8 +301,18 @@ pub enum TelegramCommand {
         request_id: u64,
     },
     RefreshDialogs,
+    /// Resolve the discussion message for a broadcast-channel post.
+    OpenChannelComments {
+        chat_id: ChatId,
+        message_id: i32,
+        request_id: u64,
+    },
     /// Delete downloaded media files and reset the worker's download directory.
     ClearMediaCache,
+    /// Delete downloaded files belonging to one chat.
+    ClearChatMedia {
+        chat_id: ChatId,
+    },
     /// Report the account online or offline; see `crate::presence`.
     SetOnline(bool),
     ResolveAlertSettings {
@@ -743,7 +753,12 @@ impl TelegramCommand {
             Self::CopyText(_) | TelegramCommand::RefreshFolders | Self::RefreshDialogPins => {
                 NetworkEvent::Error(error)
             }
-            TelegramCommand::ClearMediaCache => NetworkEvent::Error(error),
+            TelegramCommand::ClearMediaCache | TelegramCommand::ClearChatMedia { .. } => {
+                NetworkEvent::Error(error)
+            }
+            TelegramCommand::OpenChannelComments { request_id, .. } => {
+                NetworkEvent::ChannelCommentsFailed { request_id, error }
+            }
             TelegramCommand::RefreshDialogs => NetworkEvent::DialogsFailed(error),
             TelegramCommand::CancelSearch
             | TelegramCommand::SetOnline(_)
@@ -1159,6 +1174,20 @@ impl fmt::Debug for TelegramCommand {
             Self::RefreshFolders => formatter.write_str("RefreshFolders"),
             Self::RefreshDialogs => formatter.write_str("RefreshDialogs"),
             Self::ClearMediaCache => formatter.write_str("ClearMediaCache"),
+            Self::ClearChatMedia { chat_id } => formatter
+                .debug_struct("ClearChatMedia")
+                .field("chat_id", chat_id)
+                .finish(),
+            Self::OpenChannelComments {
+                chat_id,
+                message_id,
+                request_id,
+            } => formatter
+                .debug_struct("OpenChannelComments")
+                .field("chat_id", chat_id)
+                .field("message_id", message_id)
+                .field("request_id", request_id)
+                .finish(),
             Self::SetOnline(online) => formatter.debug_tuple("SetOnline").field(online).finish(),
             Self::RefreshDialogPins => formatter.write_str("RefreshDialogPins"),
             Self::LoadPinnedMessages {
@@ -1394,8 +1423,21 @@ pub enum NetworkEvent {
         error: String,
     },
     Folders(Vec<crate::folders::Folder>),
+    ChannelCommentsReady {
+        request_id: u64,
+        chat: crate::model::Chat,
+        message: Option<crate::model::Message>,
+    },
+    ChannelCommentsFailed {
+        request_id: u64,
+        error: String,
+    },
     /// Downloaded media files were removed from disk.
     MediaCacheCleared {
+        freed_bytes: u64,
+    },
+    ChatMediaCleared {
+        chat_id: ChatId,
         freed_bytes: u64,
     },
     NotificationSettingsChanged,

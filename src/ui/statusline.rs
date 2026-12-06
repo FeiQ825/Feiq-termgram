@@ -449,7 +449,8 @@ fn context(app: &AppState, narrow: bool) -> String {
     {
         let hint = |action| app.keymap.hint(Context::Conversation, action);
         return format!(
-            "只读频道 · {} 预览 · {} 命令 · {} 帮助",
+            "只读频道 · {} 评论 · {} 预览 · {} 命令 · {} 帮助",
+            hint("open"),
             hint("preview"),
             hint("command"),
             hint("help")

@@ -8,6 +8,7 @@ mod commands;
 mod completion;
 mod composition;
 pub(crate) mod configuration;
+mod context_menu;
 mod deletion;
 mod drafts;
 mod editing;
@@ -27,6 +28,7 @@ pub(crate) mod search;
 mod sharing;
 mod staging;
 pub(crate) mod stickers;
+mod text_view;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -339,6 +341,8 @@ pub struct App {
     pub help: help::State,
     next_pending_id: i32,
     next_history_request_id: u64,
+    next_comments_request_id: u64,
+    pending_comments_request: Option<u64>,
     active_history_request: Option<(ChatId, u64)>,
     history_changes: BTreeMap<i32, Option<Message>>,
     history_read_max: i32,
@@ -353,8 +357,10 @@ pub struct App {
     next_download_request_id: u64,
     reveal_after_download: BTreeSet<(ChatId, i32)>,
     open_after_download: BTreeSet<(ChatId, i32)>,
+    view_after_download: BTreeSet<(ChatId, i32)>,
     downloaded_attachments: BTreeMap<(ChatId, i32), PathBuf>,
     last_message_click: Option<(ChatId, i32, Instant)>,
+    last_preview_click: Option<(Instant, u16, u16)>,
     /// Time of the last non-ASCII text commit. A candidate-confirming Enter
     /// that the terminal forwards immediately afterwards must not send.
     ime_commit_at: Option<Instant>,
@@ -367,6 +373,10 @@ pub struct App {
     message_hit_regions: Vec<MessageHitRegion>,
     /// Rendered chat rows: x start/end, y, filtered-list position.
     chat_hit_regions: Vec<(u16, u16, u16, usize)>,
+    /// Built-in view tabs in the chat pane: left, right, row, folder id.
+    tab_hit_regions: Vec<(u16, u16, u16, i32)>,
+    pub context_menu: Option<context_menu::State>,
+    pub text_view: Option<text_view::State>,
     /// Rendered settings and account rows: x start/end, y, selection index.
     settings_hit_regions: Vec<(u16, u16, u16, usize)>,
     account_hit_regions: Vec<(u16, u16, u16, usize)>,
@@ -469,6 +479,8 @@ impl Default for App {
             help: help::State::default(),
             next_pending_id: -1,
             next_history_request_id: 1,
+            next_comments_request_id: 1,
+            pending_comments_request: None,
             active_history_request: None,
             history_changes: BTreeMap::new(),
             history_read_max: 0,
@@ -483,13 +495,18 @@ impl Default for App {
             next_download_request_id: 1,
             reveal_after_download: BTreeSet::new(),
             open_after_download: BTreeSet::new(),
+            view_after_download: BTreeSet::new(),
             downloaded_attachments: BTreeMap::new(),
             last_message_click: None,
+            last_preview_click: None,
             ime_commit_at: None,
             pending_telegram_link: None,
             linked_chat_ids: BTreeSet::new(),
             message_hit_regions: Vec::new(),
             chat_hit_regions: Vec::new(),
+            tab_hit_regions: Vec::new(),
+            context_menu: None,
+            text_view: None,
             settings_hit_regions: Vec::new(),
             account_hit_regions: Vec::new(),
             chat_pane_region: None,
@@ -537,6 +554,15 @@ impl App {
         } else {
             crate::transcript::Images::Placeholder
         };
+        if let Some(enabled) = self.settings.notifications_enabled {
+            self.keymap.notifications.enabled = enabled;
+        }
+        if let Some(online) = self.settings.show_online {
+            self.keymap.presence.online = online;
+        }
+        if let Some(width) = self.settings.sidebar_width {
+            self.keymap.sidebar.width = width.clamp(24, 60);
+        }
     }
 
     #[must_use]
@@ -650,6 +676,7 @@ impl App {
         self.reads.visible_mentions.clear();
         self.message_hit_regions.clear();
         self.chat_hit_regions.clear();
+        self.tab_hit_regions.clear();
         self.settings_hit_regions.clear();
         self.account_hit_regions.clear();
         self.commands.hit_regions.clear();
@@ -674,6 +701,12 @@ impl App {
     }
 
     pub fn handle_key(&mut self, key: &KeyEvent) -> Vec<TelegramCommand> {
+        if self.text_view.is_some() {
+            return self.handle_text_view_key(key);
+        }
+        if self.context_menu.is_some() {
+            return self.handle_context_menu_key(key);
+        }
         use crate::keymap::{Context, Resolution};
         // The proxy editor and the pre-connection screens need raw character
         // input: the editor edits a URL, and `p` is the proxy shortcut there.
@@ -806,6 +839,18 @@ impl App {
 
     #[allow(clippy::too_many_lines)]
     fn run_action(&mut self, run: &Action, count: usize) -> Vec<TelegramCommand> {
+        if matches!(run, Action::Open | Action::OpenComments)
+            && self.mode == Mode::Navigate
+            && self.focus == Focus::Conversation
+            && self.active_chat_id.is_some_and(|chat_id| {
+                self.chats
+                    .iter()
+                    .any(|chat| chat.id == chat_id && chat.kind == crate::model::ChatKind::Channel)
+            })
+            && (*run == Action::OpenComments || self.selected_message.is_some())
+        {
+            return self.open_channel_comments();
+        }
         if let Some(commands) = self.help_binding(run, count) {
             return commands;
         }
@@ -1190,6 +1235,12 @@ impl App {
 
     #[allow(clippy::too_many_lines)]
     pub fn handle_mouse(&mut self, mouse: MouseEvent) -> Vec<TelegramCommand> {
+        if self.text_view.is_some() {
+            return self.handle_text_view_mouse(mouse);
+        }
+        if self.context_menu.is_some() {
+            return self.handle_context_menu_mouse(mouse);
+        }
         if matches!(self.mode, Mode::Status | Mode::Help) {
             let scroll = if self.mode == Mode::Status {
                 &mut self.configuration.status_scroll
@@ -1351,6 +1402,25 @@ impl App {
             self.click_completion(index);
             return Vec::new();
         }
+        if self.mode == Mode::Preview {
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+                let now = Instant::now();
+                let double = self.last_preview_click.is_some_and(|(at, x, y)| {
+                    x == mouse.column
+                        && y == mouse.row
+                        && now.duration_since(at) <= Duration::from_millis(450)
+                });
+                self.last_preview_click = Some((now, mouse.column, mouse.row));
+                if double
+                    && let (Some(chat_id), Some(message_id)) =
+                        (self.active_chat_id, self.selected_message)
+                {
+                    self.mode = Mode::Navigate;
+                    return self.open_selected_attachment(chat_id, message_id);
+                }
+            }
+            return Vec::new();
+        }
         if matches!(
             self.mode,
             Mode::Help
@@ -1362,7 +1432,6 @@ impl App {
                 | Mode::Colors
                 | Mode::PinnedMessages
                 | Mode::PinPrompt
-                | Mode::Preview
         ) {
             return Vec::new();
         }
@@ -1429,10 +1498,39 @@ impl App {
                 self.narrow_conversation = true;
                 self.move_down(3)
             }
-            MouseEventKind::Down(MouseButton::Right) => self.handle_reply_click(mouse),
+            MouseEventKind::Down(MouseButton::Right) => {
+                if let Some((message_id, _)) =
+                    pointer_row_hit(&self.message_hit_regions, mouse.column, mouse.row)
+                {
+                    self.open_message_menu(message_id, mouse.column, mouse.row);
+                } else if let Some(selection) =
+                    pointer_row_hit(&self.chat_hit_regions, mouse.column, mouse.row)
+                {
+                    self.selected_chat = selection;
+                    self.focus = Focus::Chats;
+                    self.mode = Mode::Navigate;
+                    self.narrow_conversation = false;
+                    self.selected_message = None;
+                    if let Some(chat_id) = self.selected_chat_entry().map(|chat| chat.id) {
+                        self.open_chat_menu(chat_id, mouse.column, mouse.row);
+                    }
+                }
+                Vec::new()
+            }
             MouseEventKind::Down(MouseButton::Left) => {
                 if pointer_in_region(self.composer_region, mouse.column, mouse.row) {
                     return self.start_composing();
+                }
+                if let Some(folder_id) =
+                    pointer_row_hit(&self.tab_hit_regions, mouse.column, mouse.row)
+                {
+                    self.folder_id = folder_id;
+                    self.selected_chat = 0;
+                    self.focus = Focus::Chats;
+                    self.mode = Mode::Navigate;
+                    self.narrow_conversation = false;
+                    self.selected_message = None;
+                    return Vec::new();
                 }
                 if let Some(selection) =
                     pointer_row_hit(&self.chat_hit_regions, mouse.column, mouse.row)
@@ -1452,6 +1550,21 @@ impl App {
                     self.mode = Mode::Navigate;
                     self.select_message_id(message_id, false);
                     self.selected_action = action_index.unwrap_or(0);
+                    if action_index.is_none()
+                        && self
+                            .active_messages()
+                            .iter()
+                            .find(|message| message.id == message_id)
+                            .is_some_and(|message| {
+                                message
+                                    .attachment
+                                    .as_ref()
+                                    .is_some_and(crate::model::Attachment::supports_preview)
+                            })
+                    {
+                        self.last_preview_click = Some((Instant::now(), mouse.column, mouse.row));
+                        return self.preview_selected_media();
+                    }
                     let now = Instant::now();
                     let double_click = self.last_message_click.is_some_and(|(chat_id, id, at)| {
                         chat_id == self.active_chat_id.unwrap_or_default()
@@ -1499,18 +1612,6 @@ impl App {
             }
             _ => Vec::new(),
         }
-    }
-
-    fn handle_reply_click(&mut self, mouse: MouseEvent) -> Vec<TelegramCommand> {
-        let Some((message_id, _)) =
-            pointer_row_hit(&self.message_hit_regions, mouse.column, mouse.row)
-        else {
-            return Vec::new();
-        };
-        self.focus = Focus::Conversation;
-        self.narrow_conversation = true;
-        self.select_message_id(message_id, false);
-        self.start_replying_to_selected()
     }
 
     pub fn handle_action(&mut self, action: KeyAction) -> Vec<TelegramCommand> {
@@ -1779,12 +1880,34 @@ impl App {
                 }
                 Vec::new()
             }
+            NetworkEvent::ChatMediaCleared {
+                chat_id,
+                freed_bytes,
+            } => {
+                self.media_previews.retain(|&(id, _), _| id != chat_id);
+                self.media_slots.retain(|slot| {
+                    !matches!(
+                        slot.source,
+                        crate::media::MediaSource::Message { chat_id: id, .. } if id == chat_id
+                    )
+                });
+                self.downloaded_attachments
+                    .retain(|&(id, _), _| id != chat_id);
+                self.reveal_after_download.retain(|&(id, _)| id != chat_id);
+                self.open_after_download.retain(|&(id, _)| id != chat_id);
+                self.status_message = Some(format!(
+                    "已清理这个聊天的下载附件，释放 {}",
+                    format_bytes(freed_bytes)
+                ));
+                Vec::new()
+            }
             NetworkEvent::MediaCacheCleared { freed_bytes } => {
                 self.media_previews.clear();
                 self.media_slots.clear();
                 self.downloaded_attachments.clear();
                 self.reveal_after_download.clear();
                 self.open_after_download.clear();
+                self.view_after_download.clear();
                 self.downloading_attachments.clear();
                 self.status_message = Some(format!(
                     "已清理下载缓存，释放 {}",
@@ -2163,6 +2286,10 @@ impl App {
                 self.downloading_attachments.remove(&(chat_id, message_id));
                 self.downloaded_attachments
                     .insert((chat_id, message_id), path.clone());
+                if self.view_after_download.remove(&(chat_id, message_id)) {
+                    self.open_text_file(&path);
+                    return Vec::new();
+                }
                 if self.open_after_download.remove(&(chat_id, message_id)) {
                     self.open_download(&path);
                     return Vec::new();
@@ -2192,7 +2319,27 @@ impl App {
                 self.downloading_attachments.remove(&(chat_id, message_id));
                 self.reveal_after_download.remove(&(chat_id, message_id));
                 self.open_after_download.remove(&(chat_id, message_id));
+                self.view_after_download.remove(&(chat_id, message_id));
                 self.status_message = Some(format!("下载失败：{}", sanitize_terminal_line(&error)));
+                Vec::new()
+            }
+            NetworkEvent::ChannelCommentsReady {
+                request_id,
+                chat,
+                message,
+            } => {
+                if self.pending_comments_request != Some(request_id) {
+                    return Vec::new();
+                }
+                self.pending_comments_request = None;
+                self.open_resolved_link(chat, message)
+            }
+            NetworkEvent::ChannelCommentsFailed { request_id, error } => {
+                if self.pending_comments_request != Some(request_id) {
+                    return Vec::new();
+                }
+                self.pending_comments_request = None;
+                self.status_message = Some(format!("评论区：{}", sanitize_terminal_line(&error)));
                 Vec::new()
             }
             NetworkEvent::LinkResolved { url, chat, message } => {
@@ -2576,6 +2723,10 @@ impl App {
 
     pub fn set_chat_hit_regions(&mut self, regions: Vec<(u16, u16, u16, usize)>) {
         self.chat_hit_regions = regions;
+    }
+
+    pub fn set_tab_hit_regions(&mut self, regions: Vec<(u16, u16, u16, i32)>) {
+        self.tab_hit_regions = regions;
     }
 
     pub fn set_settings_hit_regions(&mut self, regions: Vec<(u16, u16, u16, usize)>) {
@@ -3165,7 +3316,7 @@ impl App {
                 self.settings_selection = self.settings_selection.saturating_sub(1);
             }
             KeyAction::Down | KeyAction::Character('j') => {
-                self.settings_selection = self.settings_selection.saturating_add(1).min(5);
+                self.settings_selection = self.settings_selection.saturating_add(1).min(8);
             }
             KeyAction::Enter | KeyAction::Left | KeyAction::Right | KeyAction::Character(' ') => {
                 return self.activate_selected_setting();
@@ -3190,8 +3341,20 @@ impl App {
                 self.settings_selection = 4;
                 self.toggle_selected_setting();
             }
-            KeyAction::Character('x') => {
+            KeyAction::Character('n') => {
                 self.settings_selection = 5;
+                self.toggle_selected_setting();
+            }
+            KeyAction::Character('o') => {
+                self.settings_selection = 6;
+                self.toggle_selected_setting();
+            }
+            KeyAction::Character('w') => {
+                self.settings_selection = 7;
+                return self.activate_selected_setting();
+            }
+            KeyAction::Character('x') => {
+                self.settings_selection = 8;
                 return self.activate_selected_setting();
             }
             KeyAction::Redraw => self.force_redraw = true,
@@ -3352,9 +3515,36 @@ impl App {
     }
 
     fn activate_selected_setting(&mut self) -> Vec<TelegramCommand> {
-        if self.settings_selection == 5 {
+        if self.settings_selection == 8 {
             self.status_message = Some("正在清理下载缓存…".to_owned());
             return vec![TelegramCommand::ClearMediaCache];
+        }
+        if self.settings_selection == 7 {
+            let previous = self.settings.clone();
+            let current = self
+                .settings
+                .sidebar_width
+                .unwrap_or(self.keymap.sidebar.width);
+            let width = if current >= 60 {
+                24
+            } else {
+                (current + 2).min(60)
+            };
+            self.settings.sidebar_width = Some(width);
+            self.apply_image_settings();
+            if let Some(path) = self.settings_path.as_deref()
+                && let Err(error) = self.settings.clone().save_to(path)
+            {
+                self.settings = previous;
+                self.apply_image_settings();
+                self.status_message = Some(format!(
+                    "保存设置失败：{}",
+                    sanitize_terminal_line(&error.to_string())
+                ));
+            } else {
+                self.status_message = Some(format!("侧栏宽度：{width} 列"));
+            }
+            return Vec::new();
         }
         self.toggle_selected_setting();
         Vec::new()
@@ -3383,6 +3573,22 @@ impl App {
                 self.settings.inline_images = !self.settings.inline_images;
                 self.apply_image_settings();
             }
+            5 => {
+                let current = self
+                    .settings
+                    .notifications_enabled
+                    .unwrap_or(self.keymap.notifications.enabled);
+                self.settings.notifications_enabled = Some(!current);
+                self.apply_image_settings();
+            }
+            6 => {
+                let current = self
+                    .settings
+                    .show_online
+                    .unwrap_or(self.keymap.presence.online);
+                self.settings.show_online = Some(!current);
+                self.apply_image_settings();
+            }
             _ => return,
         }
         let Some(path) = self.settings_path.as_deref() else {
@@ -3392,6 +3598,7 @@ impl App {
         if let Err(error) = self.settings.clone().save_to(path) {
             self.settings = previous.clone();
             self.available_update = previous_available_update;
+            self.apply_image_settings();
             self.status_message = Some(format!(
                 "保存设置失败：{}",
                 sanitize_terminal_line(&error.to_string())
@@ -4122,6 +4329,30 @@ impl App {
         // semantic anchor instead of snapping back to the latest message.
         self.message_scroll = 1;
         self.status_message = Some(format!("回复目标 #{message_id}"));
+    }
+
+    fn clear_chat_media(&mut self, chat_id: ChatId) -> Vec<TelegramCommand> {
+        self.status_message = Some("正在清理这个聊天的下载附件…".to_owned());
+        vec![TelegramCommand::ClearChatMedia { chat_id }]
+    }
+
+    fn open_channel_comments(&mut self) -> Vec<TelegramCommand> {
+        let Some(chat_id) = self.active_chat_id else {
+            return Vec::new();
+        };
+        let Some(message_id) = self.selected_message.filter(|id| *id > 0) else {
+            self.status_message = Some("请先选择一条频道帖子".to_owned());
+            return Vec::new();
+        };
+        let request_id = self.next_comments_request_id;
+        self.next_comments_request_id = request_id.wrapping_add(1).max(1);
+        self.pending_comments_request = Some(request_id);
+        self.status_message = Some("正在打开评论区…".to_owned());
+        vec![TelegramCommand::OpenChannelComments {
+            chat_id,
+            message_id,
+            request_id,
+        }]
     }
 
     fn open_resolved_link(
@@ -5493,7 +5724,7 @@ mod tests {
     use std::fs;
 
     use chrono::{TimeZone, Utc};
-    use yazi_term::event::{KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
+    use yazi_term::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
     use super::{
         App, AttachmentState, AuthPhase, Focus, MAX_CACHED_CHATS, MAX_MESSAGES_PER_CHAT, Mode,
@@ -9333,7 +9564,7 @@ mod tests {
     }
 
     #[test]
-    fn right_clicking_a_message_starts_a_reply_without_activating_its_actions() {
+    fn right_clicking_a_message_opens_the_action_menu_and_reply_works() {
         let mut app = ready_app();
         open_first(&mut app);
         app.set_message_hit_regions(vec![(10, 70, 8, (20, None))]);
@@ -9347,6 +9578,9 @@ mod tests {
             }))
             .is_empty()
         );
+        assert!(app.context_menu.is_some());
+        assert_eq!(app.selected_message, Some(20));
+        app.handle_key(&KeyEvent::new(KeyCode::Enter, Modifiers::empty()));
         assert_eq!(app.mode, Mode::Compose);
         assert_eq!(app.selected_message, Some(20));
         assert_eq!(
@@ -10998,7 +11232,7 @@ mod tests {
         let mut app = App::new();
         app.screen = Screen::Main;
         app.mode = Mode::Settings;
-        app.settings_selection = 5;
+        app.settings_selection = 8;
         assert_eq!(
             app.handle_action(KeyAction::Enter),
             [TelegramCommand::ClearMediaCache]
@@ -11070,5 +11304,49 @@ mod tests {
         app.handle_key(&enter);
         assert_eq!(app.mode, Mode::Compose);
         assert_eq!(app.active_draft().unwrap().value(), "中");
+    }
+
+    #[test]
+    fn channel_comments_open_the_linked_discussion_chat() {
+        let mut app = App::new();
+        app.screen = Screen::Main;
+        let mut channel = chat(1, "频道");
+        channel.kind = ChatKind::Channel;
+        app.chats.push(channel);
+        app.active_chat_id = Some(1);
+        app.focus = Focus::Conversation;
+        app.mode = Mode::Navigate;
+        app.messages.insert(1, vec![message(10, 1, "post", false)]);
+        app.selected_message = Some(10);
+        let commands = app.open_channel_comments();
+        let request_id = match commands.as_slice() {
+            [TelegramCommand::OpenChannelComments { request_id, .. }] => *request_id,
+            other => panic!("unexpected commands: {other:?}"),
+        };
+        let comments = app.handle_network(NetworkEvent::ChannelCommentsReady {
+            request_id,
+            chat: chat(9, "讨论组"),
+            message: Some(message(30, 9, "comment", false)),
+        });
+        assert_eq!(app.active_chat_id, Some(9));
+        assert_eq!(app.selected_message, Some(30));
+        assert!(matches!(
+            comments.as_slice(),
+            [TelegramCommand::LoadHistory { chat_id: 9, .. }]
+        ));
+    }
+
+    #[test]
+    fn text_view_opens_small_files_and_closes_with_escape() {
+        let path = std::env::temp_dir().join(format!("termgram-text-{}", std::process::id()));
+        fs::write(&path, "第一行\nsecond line\n").unwrap();
+        let mut app = App::new();
+        app.open_text_file(&path);
+        let view = app.text_view.as_ref().expect("text view");
+        assert_eq!(view.lines.len(), 2);
+        assert!(view.lines[0].contains("第一行"));
+        app.handle_key(&KeyEvent::new(KeyCode::Escape, Modifiers::empty()));
+        assert!(app.text_view.is_none());
+        fs::remove_file(path).unwrap();
     }
 }
