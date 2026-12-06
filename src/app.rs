@@ -2192,10 +2192,7 @@ impl App {
                 self.downloading_attachments.remove(&(chat_id, message_id));
                 self.reveal_after_download.remove(&(chat_id, message_id));
                 self.open_after_download.remove(&(chat_id, message_id));
-                self.status_message = Some(format!(
-                    "Download failed: {}",
-                    sanitize_terminal_line(&error)
-                ));
+                self.status_message = Some(format!("下载失败：{}", sanitize_terminal_line(&error)));
                 Vec::new()
             }
             NetworkEvent::LinkResolved { url, chat, message } => {
@@ -3622,8 +3619,7 @@ impl App {
             return Vec::new();
         };
         if target.id <= 0 {
-            self.status_message =
-                Some("Wait for this message to finish sending before replying".to_owned());
+            self.status_message = Some("请等这条消息发送完成后再回复".to_owned());
             return Vec::new();
         }
         self.draft_data_mut(chat_id).reply = Some(ReplyInfo {
@@ -3807,12 +3803,11 @@ impl App {
                 if path.is_file() {
                     let location = sanitize_terminal_line(&path.display().to_string());
                     if self.settings.download_behavior == DownloadBehavior::CacheOnly {
-                        self.status_message = Some(format!(
-                            "Downloaded to {location} · reveal is disabled in settings"
-                        ));
+                        self.status_message =
+                            Some(format!("已下载到 {location} · 设置里关闭了自动显示"));
                     } else if let Err(error) = reveal_path(&path) {
                         self.status_message = Some(format!(
-                            "Could not reveal attachment: {}",
+                            "无法显示附件：{}",
                             sanitize_terminal_line(&error.to_string())
                         ));
                     } else {
@@ -7775,7 +7770,7 @@ mod tests {
         assert!(
             app.status_message
                 .as_deref()
-                .is_some_and(|message| message.contains("reveal is disabled"))
+                .is_some_and(|message| message.contains("设置里关闭了自动显示"))
         );
         fs::remove_file(path).expect("remove fixture");
     }
