@@ -32,6 +32,7 @@ pub(super) fn lines(
     for mut row in entities::render_text(
         &poll.definition.question.text,
         &poll.definition.question.entities,
+        &[],
         width,
         revealed,
         true,
@@ -75,6 +76,7 @@ pub(super) fn lines(
         let parts = entities::render_text(
             &answer.text.text,
             &answer.text.entities,
+            &[],
             available,
             revealed,
             true,
@@ -109,13 +111,20 @@ pub(super) fn lines(
             spoiler: false,
         });
         rows.extend(
-            entities::render_text(&solution.text, &solution.entities, width, revealed, true)
-                .into_iter()
-                .map(|row| Row {
-                    line: row.line,
-                    option: None,
-                    spoiler: row.action == Some(MessageAction::Spoilers),
-                }),
+            entities::render_text(
+                &solution.text,
+                &solution.entities,
+                &[],
+                width,
+                revealed,
+                true,
+            )
+            .into_iter()
+            .map(|row| Row {
+                line: row.line,
+                option: None,
+                spoiler: row.action == Some(MessageAction::Spoilers),
+            }),
         );
     }
     rows

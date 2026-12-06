@@ -387,6 +387,7 @@ pub struct App {
     pub context_menu: Option<context_menu::State>,
     pub text_view: Option<text_view::State>,
     status_hit_regions: Vec<(u16, u16, u16, StatusAction)>,
+    chat_back: Vec<ChatId>,
     /// Rendered settings and account rows: x start/end, y, selection index.
     settings_hit_regions: Vec<(u16, u16, u16, usize)>,
     account_hit_regions: Vec<(u16, u16, u16, usize)>,
@@ -519,6 +520,7 @@ impl Default for App {
             context_menu: None,
             text_view: None,
             status_hit_regions: Vec::new(),
+            chat_back: Vec::new(),
             settings_hit_regions: Vec::new(),
             account_hit_regions: Vec::new(),
             chat_pane_region: None,
@@ -3212,13 +3214,8 @@ impl App {
                 self.selected_message = None;
                 Vec::new()
             }
-            KeyAction::Escape | KeyAction::Left => {
-                self.sidebar_hidden = false;
-                self.narrow_conversation = false;
-                self.focus = Focus::Chats;
-                self.selected_message = None;
-                Vec::new()
-            }
+            KeyAction::Escape if self.focus == Focus::Chats => Vec::new(),
+            KeyAction::Escape | KeyAction::Left => self.navigate_back(),
             KeyAction::Enter if self.focus == Focus::Chats => self.open_selected_chat(),
             KeyAction::Enter if self.selected_message.is_some() => self.activate_selected_message(),
             KeyAction::Enter => self.start_composing(),
@@ -3583,6 +3580,7 @@ impl App {
         let mut keymap = self.keymap.clone();
         keymap.reset();
         *self = Self {
+            chat_back: Vec::new(),
             drafts,
             draft_accounts,
             draft_modified_accounts,
@@ -4457,6 +4455,15 @@ impl App {
     ) -> Vec<TelegramCommand> {
         self.pending_telegram_link = None;
         let chat_id = chat.id;
+        if let Some(current) = self.active_chat_id
+            && current != chat_id
+        {
+            self.chat_back.retain(|id| *id != current);
+            self.chat_back.push(current);
+            if self.chat_back.len() > 32 {
+                self.chat_back.remove(0);
+            }
+        }
         let selected_message = message.as_ref().map(|message| message.id);
         let mut known_chat = self.chats.iter().position(|chat| chat.id == chat_id);
         chat.title = sanitize_terminal_line(&chat.title);
@@ -4523,10 +4530,47 @@ impl App {
         }]
     }
 
+    fn navigate_back(&mut self) -> Vec<TelegramCommand> {
+        if self.message_scroll > 0 {
+            self.reach_bottom();
+            return Vec::new();
+        }
+        while let Some(previous) = self.chat_back.pop() {
+            if Some(previous) == self.active_chat_id {
+                continue;
+            }
+            if let Some(chat) = self.chats.iter().find(|chat| chat.id == previous) {
+                let folder = i32::from(chat.membership.archived);
+                self.folder_id = folder;
+                if folder == 1 && !self.folders.iter().any(|folder| folder.id == 1) {
+                    self.folders.push(crate::folders::Folder::archive());
+                }
+                self.preserve_chat_selection(Some(previous));
+                return self.open_selected_chat_inner(false);
+            }
+        }
+        self.status_message = Some("已经是最早打开的聊天 · Tab 切换到聊天列表".to_owned());
+        Vec::new()
+    }
+
     fn open_selected_chat(&mut self) -> Vec<TelegramCommand> {
+        self.open_selected_chat_inner(true)
+    }
+
+    fn open_selected_chat_inner(&mut self, record_back: bool) -> Vec<TelegramCommand> {
         let Some(chat_id) = self.selected_chat_entry().map(|chat| chat.id) else {
             return Vec::new();
         };
+        if record_back
+            && let Some(current) = self.active_chat_id
+            && current != chat_id
+        {
+            self.chat_back.retain(|id| *id != current);
+            self.chat_back.push(current);
+            if self.chat_back.len() > 32 {
+                self.chat_back.remove(0);
+            }
+        }
         self.pending_telegram_link = None;
         self.active_chat_id = Some(chat_id);
         self.completion = None;
@@ -8147,7 +8191,11 @@ mod tests {
         );
         assert_eq!(app.focus, Focus::Conversation);
         assert!(app.narrow_conversation);
+        // Escape is a back action, not a second focus toggle; Tab owns focus.
         app.handle_action(KeyAction::Escape);
+        assert_eq!(app.focus, Focus::Conversation);
+        assert!(app.narrow_conversation);
+        app.handle_action(KeyAction::Tab);
         assert_eq!(app.focus, Focus::Chats);
         assert!(!app.narrow_conversation);
     }
@@ -11474,5 +11522,21 @@ mod tests {
         assert!(!app.draft_attachments().is_empty());
         app.run_action(&crate::actions::Action::RemoveAttachment, 1);
         assert!(app.draft_attachments().is_empty());
+    }
+
+    #[test]
+    fn escape_returns_to_the_previous_chat_instead_of_the_sidebar() {
+        let mut app = ready_app();
+        open_first(&mut app);
+        let first = app.active_chat_id.expect("first chat");
+        app.handle_action(KeyAction::Tab);
+        app.handle_action(KeyAction::Down);
+        app.handle_action(KeyAction::Enter);
+        let second = app.active_chat_id.expect("second chat");
+        assert_ne!(first, second);
+        assert_eq!(app.focus, Focus::Conversation);
+        app.handle_action(KeyAction::Escape);
+        assert_eq!(app.active_chat_id, Some(first));
+        assert_eq!(app.focus, Focus::Conversation);
     }
 }

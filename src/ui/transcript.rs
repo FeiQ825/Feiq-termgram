@@ -32,21 +32,42 @@ pub(super) fn render(message: &Message, width: usize, app: &AppState) -> Rendere
     let icons = Icons(app.keymap.nerd_font);
     let actions = app.message_actions(message);
     let body_width = width.saturating_sub(usize::from(GUTTER_WIDTH)).max(1);
+    let chat = app.chats.iter().find(|chat| chat.id == message.chat_id);
+    let channel = chat.is_some_and(|chat| chat.kind == ChatKind::Channel);
+    let channel_title = chat.filter(|_| channel).map(|chat| chat.title.clone());
     let direct_chat = app.account_user_id != Some(message.chat_id)
-        && app
-            .chats
-            .iter()
-            .find(|chat| chat.id == message.chat_id)
-            .is_some_and(|chat| chat.kind == ChatKind::Direct);
-    let mut lines = header(message, body_width, selected, direct_chat);
+        && chat.is_some_and(|chat| chat.kind == ChatKind::Direct);
+    // Group consecutive messages by sender so a run of chat bubbles does not
+    // repeat the same author line. A channel's pane title already names it.
+    let messages = app.active_messages();
+    let position = messages.iter().position(|item| item.id == message.id);
+    let grouped = position
+        .and_then(|index| index.checked_sub(1).map(|previous| &messages[previous]))
+        .is_some_and(|previous| {
+            previous.sender == message.sender
+                && previous.delivery == message.delivery
+                && message
+                    .timestamp
+                    .signed_duration_since(previous.timestamp)
+                    .num_seconds()
+                    .abs()
+                    <= 300
+        });
+    let mut lines = if channel || grouped {
+        Vec::new()
+    } else {
+        header(message, body_width, selected, direct_chat)
+    };
     let mut action_rows = Vec::new();
     if let Some(reply) = &message.reply_to {
         let original = app.reply_message(reply);
         let author = original
             .map(|message| message.sender.as_str())
             .or(reply.sender.as_deref())
-            .filter(|sender| !sender.eq_ignore_ascii_case("未知"))
-            .unwrap_or("原消息");
+            .filter(|sender| {
+                !sender.eq_ignore_ascii_case("unknown") && !sender.eq_ignore_ascii_case("未知")
+            })
+            .unwrap_or_else(|| channel_title.as_deref().unwrap_or("原消息"));
         let excerpt = original.map_or_else(String::new, |message| {
             crate::model::sanitize_terminal_line(&message.preview_text())
         });

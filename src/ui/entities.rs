@@ -4,7 +4,7 @@ use super::{ACCENT, MUTED, wrapping};
 use crate::{
     app::{AppState, MessageAction},
     entities::{Entity, Kind},
-    model::Message,
+    model::{Message, MessageLink},
 };
 use ratatui::{
     style::{Color, Modifier, Style},
@@ -35,6 +35,7 @@ pub(super) fn render(message: &Message, width: usize, app: &AppState) -> Vec<Row
     render_text(
         &message.text,
         &message.entities,
+        &message.links,
         width,
         app.spoilers_revealed(message),
         app.quotes_expanded(message),
@@ -44,6 +45,7 @@ pub(super) fn render(message: &Message, width: usize, app: &AppState) -> Vec<Row
 pub(super) fn render_text(
     text: &str,
     formatting: &[Entity],
+    links: &[MessageLink],
     width: usize,
     revealed: bool,
     expanded: bool,
@@ -105,12 +107,23 @@ pub(super) fn render_text(
             let spoiler = entities.iter().any(|entity| {
                 entity.kind == Kind::Spoiler && entity.overlaps(span_range.start, span_range.end)
             });
+            let link = entities
+                .iter()
+                .find(|entity| {
+                    entity.kind == Kind::Link && entity.overlaps(span_range.start, span_range.end)
+                })
+                .and_then(|entity| {
+                    let label = &text[entity.range.clone()];
+                    links
+                        .iter()
+                        .position(|link| link.label == label || link.url == label)
+                });
             let action = if spoiler {
                 Some(MessageAction::Spoilers)
             } else if foldable {
                 Some(MessageAction::ExpandQuote)
             } else {
-                None
+                link.map(MessageAction::Link)
             };
             let base = if code {
                 Style::default().fg(Color::Yellow)

@@ -41,7 +41,7 @@ use crate::input::TextInput;
 use crate::keymap::Context;
 use crate::model::{AttachmentKind, Message};
 
-const ACCENT: Color = Color::Rgb(216, 180, 254);
+const ACCENT: Color = Color::Rgb(51, 144, 236);
 const MUTED: Color = Color::DarkGray;
 const SUCCESS: Color = Color::Rgb(126, 211, 166);
 const WARNING: Color = Color::Rgb(245, 194, 107);
@@ -572,9 +572,17 @@ fn render_main(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
 #[allow(clippy::too_many_lines)]
 fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     app.set_conversation_pane_region((area.x, area.right(), area.y, area.bottom()));
-    let title = app
-        .active_chat()
-        .map_or_else(|| " 对话 ".to_owned(), |chat| format!(" {} ", chat.title));
+    let title = app.active_chat().map_or_else(
+        || " 对话 ".to_owned(),
+        |chat| {
+            let kind = match chat.kind {
+                crate::model::ChatKind::Direct => "私聊",
+                crate::model::ChatKind::Group => "群组",
+                crate::model::ChatKind::Channel => "频道",
+            };
+            format!(" {} · {kind} ", chat.title)
+        },
+    );
     let block = pane_block(
         title,
         app.focus == Focus::Conversation || app.mode == Mode::Compose,
@@ -2987,7 +2995,7 @@ mod tests {
         assert!(after.contains(&format!("message-{anchor:02}")));
         assert!(!after.contains("new-three"));
         assert!(after.contains("1 条新消息"));
-        assert_eq!(app.message_scroll, 9); // Header and three body lines, no separator.
+        assert_eq!(app.message_scroll, 8); // Three body lines, no repeated header or separator.
         assert_eq!(app.new_messages_to_anchor, 0);
 
         let anchored_scroll = app.message_scroll;
