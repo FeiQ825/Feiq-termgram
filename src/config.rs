@@ -95,6 +95,9 @@ pub struct Settings {
     /// Reply details always show their target identifier
     /// regardless of this preference.
     pub show_message_ids: bool,
+    /// Render supported images inline. Overrides the Lua `messages.images`
+    /// option so basic display preferences live on the settings page.
+    pub inline_images: bool,
     /// One-based local session slot currently selected for Telegram.
     pub active_account: u8,
     /// Number of local session slots created by the user.
@@ -113,6 +116,7 @@ impl std::fmt::Debug for Settings {
             .field("release_channel", &self.release_channel)
             .field("download_behavior", &self.download_behavior)
             .field("show_message_ids", &self.show_message_ids)
+            .field("inline_images", &self.inline_images)
             .field("active_account", &self.active_account)
             .field("account_count", &self.account_count)
             .field("proxy", &redact_proxy(&self.proxy))
@@ -143,6 +147,7 @@ impl Default for Settings {
             release_channel: ReleaseChannel::Stable,
             download_behavior: DownloadBehavior::RevealOnActivation,
             show_message_ids: false,
+            inline_images: true,
             active_account: 1,
             account_count: 1,
             proxy: String::new(),
@@ -226,11 +231,12 @@ impl Settings {
 
     fn serialize(self) -> String {
         format!(
-            "version={SETTINGS_FORMAT_VERSION}\nautomatic_update_checks={}\nrelease_channel={}\ndownload_behavior={}\nshow_message_ids={}\nactive_account={}\naccount_count={}\nproxy={}\n",
+            "version={SETTINGS_FORMAT_VERSION}\nautomatic_update_checks={}\nrelease_channel={}\ndownload_behavior={}\nshow_message_ids={}\ninline_images={}\nactive_account={}\naccount_count={}\nproxy={}\n",
             self.automatic_update_checks,
             self.release_channel.persisted(),
             self.download_behavior.persisted(),
             self.show_message_ids,
+            self.inline_images,
             self.active_account,
             self.account_count,
             self.proxy,
@@ -470,6 +476,13 @@ fn parse_settings(text: &str) -> Result<Settings> {
                     "true" => true,
                     "false" => false,
                     _ => bail!("show_message_ids must be true or false"),
+                };
+            }
+            "inline_images" => {
+                settings.inline_images = match value.trim() {
+                    "true" => true,
+                    "false" => false,
+                    _ => bail!("inline_images must be true or false"),
                 };
             }
             "active_account" => {
@@ -883,6 +896,7 @@ mod tests {
             release_channel: ReleaseChannel::Prerelease,
             download_behavior: DownloadBehavior::CacheOnly,
             show_message_ids: true,
+            inline_images: false,
             active_account: 2,
             account_count: 3,
             proxy: "socks5://127.0.0.1:9050".to_owned(),

@@ -41,6 +41,7 @@ impl App {
         self.cancel_alerts();
         keymap.reset();
         self.keymap = keymap;
+        self.apply_image_settings();
         self.metrics.latency = None;
         self.metrics.reset_at = Instant::now();
         self.help.scroll = 0;

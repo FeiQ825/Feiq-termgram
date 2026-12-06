@@ -1033,6 +1033,14 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                 "隐藏"
             },
         ),
+        (
+            "图片显示",
+            if settings.inline_images {
+                "内嵌"
+            } else {
+                "仅占位"
+            },
+        ),
     ];
     let width = usize::from(inner.width.saturating_sub(4));
     let section = |text: &'static str| {
@@ -2399,6 +2407,8 @@ mod tests {
         assert!(output.contains("稳定版"));
         assert!(output.contains("下载后在访达中显示"));
         assert!(output.contains("消息编号"));
+        assert!(output.contains("图片显示"));
+        assert!(output.contains("内嵌"));
     }
 
     #[test]

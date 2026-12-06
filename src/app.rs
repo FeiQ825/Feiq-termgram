@@ -501,21 +501,33 @@ impl App {
     /// reducer tests and embedders deterministic.
     #[must_use]
     pub fn with_settings(settings: Settings, settings_path: PathBuf) -> Self {
-        Self {
+        let mut app = Self {
             settings,
             settings_path: Some(settings_path),
             ..Self::default()
-        }
+        };
+        app.apply_image_settings();
+        app
     }
 
     /// Construct state with in-memory preferences when persistence is not
     /// available. The settings overlay remains usable for the current run.
     #[must_use]
     pub fn with_ephemeral_settings(settings: Settings) -> Self {
-        Self {
+        let mut app = Self {
             settings,
             ..Self::default()
-        }
+        };
+        app.apply_image_settings();
+        app
+    }
+
+    fn apply_image_settings(&mut self) {
+        self.keymap.messages.images = if self.settings.inline_images {
+            crate::transcript::Images::Inline
+        } else {
+            crate::transcript::Images::Placeholder
+        };
     }
 
     #[must_use]
@@ -3044,7 +3056,7 @@ impl App {
                 self.settings_selection = self.settings_selection.saturating_sub(1);
             }
             KeyAction::Down | KeyAction::Character('j') => {
-                self.settings_selection = self.settings_selection.saturating_add(1).min(3);
+                self.settings_selection = self.settings_selection.saturating_add(1).min(4);
             }
             KeyAction::Enter | KeyAction::Left | KeyAction::Right | KeyAction::Character(' ') => {
                 self.toggle_selected_setting();
@@ -3063,6 +3075,10 @@ impl App {
             }
             KeyAction::Character('m') => {
                 self.settings_selection = 3;
+                self.toggle_selected_setting();
+            }
+            KeyAction::Character('i') => {
+                self.settings_selection = 4;
                 self.toggle_selected_setting();
             }
             KeyAction::Redraw => self.force_redraw = true,
@@ -3240,6 +3256,10 @@ impl App {
             }
             3 => {
                 self.settings.show_message_ids = !self.settings.show_message_ids;
+            }
+            4 => {
+                self.settings.inline_images = !self.settings.inline_images;
+                self.apply_image_settings();
             }
             _ => return,
         }
