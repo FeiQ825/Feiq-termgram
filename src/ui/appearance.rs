@@ -18,7 +18,7 @@ pub(super) fn render_colors(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     let rows = Layout::vertical([Constraint::Min(1), Constraint::Length(2)]).split(inner);
-    let mut items = vec![ListItem::new("Follow configuration")];
+    let mut items = vec![ListItem::new("跟随配置")];
     items.extend(TerminalColor::ALL.iter().map(|color| {
         ListItem::new(Line::from(vec![
             Span::styled("■ ", Style::default().fg(color.color())),

@@ -15,10 +15,10 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let count = state
         .page
         .total
-        .map_or_else(|| "cached".to_owned(), |total| total.to_string());
+        .map_or_else(|| "已缓存".to_owned(), |total| total.to_string());
     let block = pane_block(
         format!(
-            " Pinned messages · {count} · page {} ",
+            " 置顶消息 · {count} 条 · 第 {} 页 ",
             state.starts.len().max(1)
         ),
         true,
@@ -28,11 +28,11 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let rows = Layout::vertical([Constraint::Min(1), Constraint::Length(3)]).split(inner);
     if state.page.messages.is_empty() {
         let label = if state.loading {
-            "Loading pinned messages…"
+            "正在加载置顶消息…"
         } else if state.page.total.is_none() {
-            "No cached pins · connect to synchronize"
+            "本机没有缓存的置顶消息 · 连接后同步"
         } else {
-            "No pinned messages"
+            "没有置顶消息"
         };
         frame.render_widget(Paragraph::new(label).wrap(Wrap { trim: true }), rows[0]);
     } else {
@@ -60,15 +60,19 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let hint = |action| app.keymap.hint(Context::Pins, action);
     let status = state.error.clone().unwrap_or_else(|| {
         format!(
-            "{} unpin · {} unpin all{}",
+            "{} 取消置顶 · {} 全部取消{}",
             hint("pin"),
             hint("unpin_all"),
-            if state.loading { " · syncing…" } else { "" }
+            if state.loading {
+                " · 同步中…"
+            } else {
+                ""
+            }
         )
     });
     frame.render_widget(
         Paragraph::new(format!(
-            "{} open · {} close\n{} previous · {} next\n{}",
+            "{} 打开 · {} 关闭\n{} 上一页 · {} 下一页\n{}",
             hint("open"),
             hint("cancel"),
             hint("pins_previous"),
@@ -122,7 +126,7 @@ pub(super) fn render_prompt(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         .error
         .as_deref()
         .or(app.status_message.as_deref())
-        .unwrap_or("Changes apply to Telegram");
+        .unwrap_or("改动会同步到 Telegram");
     frame.render_widget(
         Paragraph::new(format!(
             "{} confirm · {} cancel\n{}",

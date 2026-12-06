@@ -36,19 +36,14 @@ impl App {
             self.folders
                 .iter()
                 .find(|folder| folder.id == self.folder_id)
-                .map(|folder| {
-                    (
-                        Target::Folder(folder.id),
-                        format!("Folder: {}", folder.title),
-                    )
-                })
+                .map(|folder| (Target::Folder(folder.id), format!("分类：{}", folder.title)))
         } else {
             (if self.focus == Focus::Chats {
                 self.selected_chat_entry()
             } else {
                 self.active_chat()
             })
-            .map(|chat| (Target::Chat(chat.id), format!("Chat: {}", chat.title)))
+            .map(|chat| (Target::Chat(chat.id), format!("聊天：{}", chat.title)))
         };
         if let Some((target, label)) = target {
             self.begin_color_picker_for(target, label);
@@ -111,7 +106,7 @@ impl App {
                         self.status_message = None;
                     }
                     Err(error) => {
-                        self.status_message = Some(format!("Color was not saved: {error:#}"));
+                        self.status_message = Some(format!("颜色没有保存：{error:#}"));
                     }
                 }
             }

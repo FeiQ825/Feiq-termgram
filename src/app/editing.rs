@@ -57,22 +57,21 @@ impl App {
             // message's original may replace it below.
         }
         let Some(message_id) = self.selected_message.filter(|id| *id > 0) else {
-            self.status_message = Some("Select a delivered message to edit".to_owned());
+            self.status_message = Some("请选择一条已送达的消息来编辑".to_owned());
             return Vec::new();
         };
         if self.editing.pending.is_some() {
             return Vec::new();
         }
         if self.connection != ConnectionStatus::Online {
-            self.status_message =
-                Some("Connect to Telegram to load the original message".to_owned());
+            self.status_message = Some("请先连接 Telegram 再加载原消息".to_owned());
             return Vec::new();
         }
         self.editing.next_request += 1;
         let request_id = self.editing.next_request;
         self.editing.pending = Some((self.draft_key(chat_id), request_id, false));
         self.mode = Mode::Edit;
-        self.status_message = Some("Loading the original message…".to_owned());
+        self.status_message = Some("正在加载原消息…".to_owned());
         vec![TelegramCommand::LoadEdit {
             chat_id,
             message_id,
@@ -121,17 +120,15 @@ impl App {
         if edit.input.value() == edit.source.text {
             self.draft_data_mut(chat_id).edit = None;
             self.mode = Mode::Navigate;
-            self.status_message = Some("Message unchanged".to_owned());
+            self.status_message = Some("消息没有变化".to_owned());
             return Vec::new();
         }
         if !edit.source.caption && edit.input.value().trim().is_empty() {
-            self.status_message =
-                Some("A text message cannot be empty; use :delete to remove it".to_owned());
+            self.status_message = Some("文字消息不能为空；要删除请用 :delete".to_owned());
             return Vec::new();
         }
         if self.connection != ConnectionStatus::Online {
-            self.status_message =
-                Some("Connect to Telegram to save; your edit is kept locally".to_owned());
+            self.status_message = Some("请先连接 Telegram 再保存；修改会保留在本机".to_owned());
             return Vec::new();
         }
         let (message_id, revision, text) = (
@@ -142,7 +139,7 @@ impl App {
         self.editing.next_request += 1;
         let request_id = self.editing.next_request;
         self.editing.pending = Some((self.draft_key(chat_id), request_id, true));
-        self.status_message = Some("Saving message edit…".to_owned());
+        self.status_message = Some("正在保存消息修改…".to_owned());
         vec![TelegramCommand::EditMessage {
             chat_id,
             message_id,
@@ -170,7 +167,7 @@ impl App {
             if self.active_chat_id == Some(chat_id) && self.mode == Mode::Edit {
                 self.mode = Mode::Navigate;
             }
-            self.status_message = Some("Message edited".to_owned());
+            self.status_message = Some("消息已编辑".to_owned());
         }
     }
 
@@ -180,11 +177,11 @@ impl App {
         }
         if *action == Action::DiscardEdit && matches!(self.mode, Mode::Navigate | Mode::Edit) {
             if self.editing.pending.is_some() {
-                self.status_message = Some("Wait for the pending edit to finish".to_owned());
+                self.status_message = Some("请等待上一次编辑完成".to_owned());
             } else if let Some(chat) = self.active_chat_id {
                 self.draft_data_mut(chat).edit = None;
                 self.mode = Mode::Navigate;
-                self.status_message = Some("Local edit discarded".to_owned());
+                self.status_message = Some("本机修改已丢弃".to_owned());
             }
             return Some(Vec::new());
         }
@@ -219,7 +216,7 @@ impl App {
             self.mode = Mode::Navigate;
             self.status_message = self
                 .message_edit()
-                .map(|_| "Edit kept locally · e or :edit to resume".to_owned());
+                .map(|_| "修改已保留在本机 · 按 e 或 :edit 继续".to_owned());
             return Vec::new();
         }
         if action == KeyAction::Enter {

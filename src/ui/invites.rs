@@ -10,7 +10,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         area.height.saturating_sub(3).min(16),
     );
     frame.render_widget(Clear, popup);
-    let block = pane_block(" Invitation ".to_owned(), true);
+    let block = pane_block(" 邀请 ".to_owned(), true);
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     let rows = Layout::vertical([
@@ -20,13 +20,13 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     ])
     .split(inner);
     let preview = app.invites.preview.as_ref().map_or_else(
-        || "Loading invitation…".to_owned(),
+        || "正在加载邀请…".to_owned(),
         |p| {
             format!(
                 "{}{}\n{}{}",
                 p.title,
                 p.participants
-                    .map_or_else(String::new, |n| format!(" · {n} members")),
+                    .map_or_else(String::new, |n| format!(" · {n} 位成员")),
                 p.about,
                 p.warning
                     .as_ref()
@@ -35,7 +35,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         },
     );
     frame.render_widget(Paragraph::new(preview).wrap(Wrap { trim: false }), rows[0]);
-    let mut choices = vec![ListItem::new("Cancel / close")];
+    let mut choices = vec![ListItem::new("取消 / 关闭")];
     if let Some(action) = app.invite_action() {
         choices.push(ListItem::new(action));
     }
@@ -65,9 +65,9 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                 .and_then(|p| p.blocked.as_deref())
         })
         .unwrap_or(if app.invite_pending() {
-            "Waiting for Telegram…"
+            "等待 Telegram 响应…"
         } else {
-            "Select an action, then confirm."
+            "选择操作后确认。"
         });
     frame.render_widget(Paragraph::new(notice).wrap(Wrap { trim: true }), rows[2]);
 }

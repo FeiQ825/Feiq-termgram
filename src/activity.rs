@@ -44,20 +44,20 @@ impl Action {
 
     const fn label(self) -> &'static str {
         match self {
-            Self::Typing => "typing",
-            Self::RecordVideo => "recording a video",
-            Self::UploadVideo => "sending a video",
-            Self::RecordVoice => "recording a voice message",
-            Self::UploadVoice => "sending a voice message",
-            Self::RecordRound => "recording a video message",
-            Self::UploadRound => "sending a video message",
-            Self::UploadPhoto => "sending a photo",
-            Self::UploadFile => "sending a file",
-            Self::ChooseLocation => "picking a location",
-            Self::ChooseContact => "choosing a contact",
-            Self::ChooseSticker => "choosing a sticker",
-            Self::PlayGame => "playing a game",
-            Self::Speaking => "speaking",
+            Self::Typing => "正在输入",
+            Self::RecordVideo => "正在录制视频",
+            Self::UploadVideo => "正在发送视频",
+            Self::RecordVoice => "正在录制语音",
+            Self::UploadVoice => "正在发送语音",
+            Self::RecordRound => "正在录制视频消息",
+            Self::UploadRound => "正在发送视频消息",
+            Self::UploadPhoto => "正在发送图片",
+            Self::UploadFile => "正在发送文件",
+            Self::ChooseLocation => "正在选择位置",
+            Self::ChooseContact => "正在选择联系人",
+            Self::ChooseSticker => "正在选择贴纸",
+            Self::PlayGame => "正在玩游戏",
+            Self::Speaking => "正在说话",
         }
     }
 }
@@ -151,15 +151,15 @@ impl State {
             .collect::<Vec<_>>();
         let action = latest.action.label();
         let text = match same.as_slice() {
-            [one] => format!("{} is {action}…", one.name),
-            [first, second] => format!("{} and {} are {action}…", first.name, second.name),
-            many => format!("{} people are {action}…", many.len()),
+            [one] => format!("{} {action}…", one.name),
+            [first, second] => format!("{}、{} {action}…", first.name, second.name),
+            many => format!("{} 人{action}…", many.len()),
         };
         let others = entries.len() - same.len();
         Some(if others == 0 {
             text
         } else {
-            format!("{text} +{others}")
+            format!("{text}，另有 {others} 人")
         })
     }
 }
@@ -174,17 +174,17 @@ mod tests {
         let now = Instant::now();
         let mut state = State::default();
         state.apply(7, 1, "Ada".to_owned(), Some(Action::Typing), now);
-        assert_eq!(state.label(7).as_deref(), Some("Ada is typing…"));
+        assert_eq!(state.label(7).as_deref(), Some("Ada 正在输入…"));
         state.apply(7, 2, "Bob".to_owned(), Some(Action::Typing), now);
-        assert_eq!(state.label(7).as_deref(), Some("Ada and Bob are typing…"));
+        assert_eq!(state.label(7).as_deref(), Some("Ada、Bob 正在输入…"));
         state.apply(7, 2, "Bob".to_owned(), Some(Action::UploadPhoto), now);
         assert_eq!(
             state.label(7).as_deref(),
-            Some("Bob is sending a photo… +1")
+            Some("Bob 正在发送图片…，另有 1 人")
         );
         state.apply(7, 2, "Bob".to_owned(), None, now);
         state.message_arrived(7, "Nobody");
-        assert_eq!(state.label(7).as_deref(), Some("Ada is typing…"));
+        assert_eq!(state.label(7).as_deref(), Some("Ada 正在输入…"));
         state.message_arrived(7, "Ada");
         assert!(state.is_empty());
 

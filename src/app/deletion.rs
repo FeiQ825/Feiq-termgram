@@ -37,17 +37,16 @@ impl App {
             return Vec::new();
         };
         let Some(message) = self.selected_message.filter(|id| *id > 0) else {
-            self.status_message = Some("Select a delivered message to delete".to_owned());
+            self.status_message = Some("请选择一条已送达的消息来删除".to_owned());
             return Vec::new();
         };
         if self.connection != ConnectionStatus::Online {
-            self.status_message =
-                Some("Connect to Telegram to review deletion permissions".to_owned());
+            self.status_message = Some("请先连接 Telegram 再查看删除权限".to_owned());
             return Vec::new();
         }
         let title = self
             .active_chat()
-            .map_or_else(|| "Conversation".to_owned(), |chat| chat.title.clone());
+            .map_or_else(|| "对话".to_owned(), |chat| chat.title.clone());
         self.deletion.prompt = Some(Prompt {
             chat,
             message,
@@ -134,14 +133,14 @@ impl App {
             if self.mode == Mode::DeletePrompt {
                 self.mode = Mode::Navigate;
             }
-            self.status_message = Some("Message deleted".to_owned());
+            self.status_message = Some("消息已删除".to_owned());
         }
     }
 
     fn close_deletion(&mut self) {
         self.mode = Mode::Navigate;
         if self.deletion.pending.is_some_and(|(_, saving)| saving) {
-            self.status_message = Some("Delete request is running in the background".to_owned());
+            self.status_message = Some("删除请求正在后台进行".to_owned());
         } else {
             self.deletion.pending = None;
             self.deletion.prompt = None;
@@ -170,13 +169,13 @@ impl App {
             return Vec::new();
         };
         if self.connection != ConnectionStatus::Online {
-            self.status_message = Some("Connect to Telegram before confirming deletion".to_owned());
+            self.status_message = Some("请先连接 Telegram 再确认删除".to_owned());
             return Vec::new();
         }
         self.deletion.next_request += 1;
         let request_id = self.deletion.next_request;
         self.deletion.pending = Some((request_id, true));
-        self.status_message = Some("Deleting message…".to_owned());
+        self.status_message = Some("正在删除消息…".to_owned());
         vec![TelegramCommand::DeleteMessage {
             chat_id: prompt.chat,
             message_id: prompt.message,
@@ -251,8 +250,7 @@ impl App {
         if changed {
             prompt.invalid = true;
             prompt.selected = 0;
-            prompt.error =
-                Some("Message changed or was removed; close and reopen deletion".to_owned());
+            prompt.error = Some("消息已变化或被删除；请关闭后重新打开删除".to_owned());
         }
     }
 }

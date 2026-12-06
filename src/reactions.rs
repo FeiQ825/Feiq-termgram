@@ -14,7 +14,7 @@ impl Kind {
     pub fn label(&self) -> String {
         match self {
             Self::Emoji(emoji) => crate::model::sanitize_terminal_line(emoji),
-            Self::Custom(_) => "[custom emoji]".to_owned(),
+            Self::Custom(_) => "[自定义表情]".to_owned(),
             Self::Paid => "★".to_owned(),
         }
     }

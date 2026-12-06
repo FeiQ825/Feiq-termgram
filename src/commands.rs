@@ -115,7 +115,7 @@ pub static COMMANDS: &[Spec] = &[
         "reload",
         Kind::Config,
         None,
-        "Validate and reload Lua settings; keep the previous configuration on error"
+        "校验并重新加载 Lua 配置；出错时保留原配置"
     ),
     command!(
         "reload",
@@ -131,7 +131,7 @@ pub static COMMANDS: &[Spec] = &[
         "",
         Kind::Info,
         Chat,
-        "Inspect chat details, permissions and slow mode"
+        "查看聊天详情、权限和慢速模式"
     ),
     command!(
         "join",
@@ -139,7 +139,7 @@ pub static COMMANDS: &[Spec] = &[
         "<invite link>",
         Kind::Join,
         None,
-        "Preview an invitation before joining or requesting approval"
+        "加入前预览邀请，或申请加入"
     ),
     command!(
         "react",
@@ -172,7 +172,7 @@ pub static COMMANDS: &[Spec] = &[
         "<chat or saved>",
         Kind::Forward,
         Message,
-        "Review and forward the selected message to a chat"
+        "预览并转发选中的消息"
     ),
     command!(
         "save",
@@ -196,7 +196,7 @@ pub static COMMANDS: &[Spec] = &[
         "[text, link]",
         Kind::Copy,
         Message,
-        "Copy message text or a Telegram message link"
+        "复制消息文字或消息链接"
     ),
     command!(
         "delete",
@@ -236,7 +236,7 @@ pub static COMMANDS: &[Spec] = &[
         "",
         Kind::Read(false),
         Chat,
-        "Mark this entire chat read"
+        "把整个聊天标为已读"
     ),
     command!(
         "mark-unread",
@@ -244,7 +244,7 @@ pub static COMMANDS: &[Spec] = &[
         "",
         Kind::Read(true),
         Chat,
-        "Mark this chat unread as a reminder"
+        "把这个聊天标为未读提醒"
     ),
     command!(
         "paste",
@@ -252,7 +252,7 @@ pub static COMMANDS: &[Spec] = &[
         "",
         Kind::Paste,
         Chat,
-        "Paste clipboard files, an image or text into this chat's draft"
+        "把剪贴板里的文件、图片或文字粘贴到草稿"
     ),
     command!(
         "attach",
@@ -260,7 +260,7 @@ pub static COMMANDS: &[Spec] = &[
         "<paths...>",
         Kind::Attach,
         Chat,
-        "Add files to this chat's draft without sending"
+        "把文件加入草稿但不发送"
     ),
     command!(
         "attachments",
@@ -276,7 +276,7 @@ pub static COMMANDS: &[Spec] = &[
         "[command]",
         Kind::Help,
         None,
-        "Browse commands, usage and availability"
+        "浏览命令、用法和可用性"
     ),
     command!(
         "chat",
@@ -284,7 +284,7 @@ pub static COMMANDS: &[Spec] = &[
         "<alias, ID or title>",
         Kind::Chat,
         None,
-        "Open a cached chat in this account"
+        "打开本账号已缓存的聊天"
     ),
     command!(
         "open",
@@ -292,7 +292,7 @@ pub static COMMANDS: &[Spec] = &[
         "<@username or Telegram link>",
         Kind::Open,
         None,
-        "Look up and open a Telegram user or group"
+        "查找并打开 Telegram 用户或群组"
     ),
     command!(
         "folder",
@@ -300,7 +300,7 @@ pub static COMMANDS: &[Spec] = &[
         "<ID or name>",
         Kind::Folder,
         None,
-        "Switch Telegram folders, including Archive"
+        "切换分类（包括归档）"
     ),
     command!(
         "account",
@@ -308,7 +308,7 @@ pub static COMMANDS: &[Spec] = &[
         "[slot]",
         Kind::Account,
         None,
-        "Choose or switch Telegram accounts"
+        "选择或切换 Telegram 账号"
     ),
     command!(
         "search",
@@ -316,7 +316,7 @@ pub static COMMANDS: &[Spec] = &[
         "[regex | --cloud [--from me|@name|ID] [--after DATE] [--before DATE] [--media TYPE] [text]]",
         Kind::Search,
         None,
-        "Offline regex, or Telegram text search with sender/date/media filters"
+        "本机正则搜索，或按发送者/日期/媒体类型云端搜索"
     ),
     command!(
         "mentions",
@@ -324,7 +324,7 @@ pub static COMMANDS: &[Spec] = &[
         "",
         Kind::Mentions,
         Chat,
-        "Browse unread mentions and replies to you in the captured chat"
+        "查看这个聊天里未读的提及和回复"
     ),
     command!(
         "mute",
@@ -332,7 +332,7 @@ pub static COMMANDS: &[Spec] = &[
         "[1h|8h|2d|forever]",
         Kind::Mute(true),
         Chat,
-        "Mute the captured chat on Telegram; default forever"
+        "在 Telegram 上静音这个聊天；默认永久"
     ),
     command!(
         "unmute",
@@ -340,7 +340,7 @@ pub static COMMANDS: &[Spec] = &[
         "",
         Kind::Mute(false),
         Chat,
-        "Enable the captured chat's Telegram notifications"
+        "恢复这个聊天的通知"
     ),
     command!(
         "latest",
@@ -381,7 +381,7 @@ pub static COMMANDS: &[Spec] = &[
         "<chat or message>",
         Kind::Pin(true),
         Chat,
-        "Pin the specified kind of target"
+        "置顶指定对象"
     ),
     command!(
         "unpin",
@@ -389,7 +389,7 @@ pub static COMMANDS: &[Spec] = &[
         "<chat or message>",
         Kind::Pin(false),
         Chat,
-        "Unpin the specified kind of target"
+        "取消置顶指定对象"
     ),
     command!(
         "archive",
@@ -397,7 +397,7 @@ pub static COMMANDS: &[Spec] = &[
         "",
         Kind::Archive(true),
         Chat,
-        "Move this chat to Archive"
+        "把这个聊天移到归档"
     ),
     command!(
         "unarchive",
@@ -405,7 +405,7 @@ pub static COMMANDS: &[Spec] = &[
         "",
         Kind::Archive(false),
         Chat,
-        "Move this chat out of Archive"
+        "把这个聊天移出归档"
     ),
     command!(
         "sidebar",
@@ -413,7 +413,7 @@ pub static COMMANDS: &[Spec] = &[
         "[show, hide or toggle]",
         Kind::Sidebar,
         None,
-        "Control sidebar visibility"
+        "显示或隐藏聊天列表"
     ),
     command!(
         "color",
@@ -421,7 +421,7 @@ pub static COMMANDS: &[Spec] = &[
         "<chat or folder>",
         Kind::Color,
         None,
-        "Choose the target's color"
+        "选择对象的颜色"
     ),
     command!(
         "settings",
@@ -437,7 +437,7 @@ pub static COMMANDS: &[Spec] = &[
         "",
         Kind::Status,
         None,
-        "Inspect account, connection, DC and synchronization"
+        "查看账号、连接、数据中心和同步状态"
     ),
     command!("refresh", None, "", Kind::Action(Action::Refresh), None, ""),
     command!("quit", Some("q"), "", Kind::Action(Action::Quit), None, ""),

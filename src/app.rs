@@ -714,7 +714,7 @@ impl App {
                 return self.run_action(&run, count);
             }
             Resolution::Pending(hint) => {
-                self.status_message = (!hint.is_empty()).then(|| format!("Keys: {hint}"));
+                self.status_message = (!hint.is_empty()).then(|| format!("按键：{hint}"));
                 return Vec::new();
             }
             Resolution::Unbound => {}
@@ -825,7 +825,7 @@ impl App {
                     return Vec::new();
                 }
                 if self.active_chat_id.is_none() {
-                    self.status_message = Some("Open a chat before hiding the sidebar".to_owned());
+                    self.status_message = Some("先打开一个聊天，再隐藏聊天列表".to_owned());
                     return Vec::new();
                 }
                 let narrow = self
@@ -1032,7 +1032,7 @@ impl App {
         self.active_history_request = None;
         self.history_changes.clear();
         self.older_motion = Some((chat_id, request_id, count - index));
-        self.status_message = Some("Loading earlier messages…".to_owned());
+        self.status_message = Some("正在加载更早的消息…".to_owned());
         vec![TelegramCommand::LoadOlder {
             chat_id,
             request_id,
@@ -1068,7 +1068,7 @@ impl App {
             sanitize_message(message);
         }
         if messages.is_empty() {
-            self.status_message = Some("Start of available history".to_owned());
+            self.status_message = Some("已经到最早的消息".to_owned());
             return Vec::new();
         }
         let current = self.messages.remove(&chat_id).unwrap_or_default();
@@ -1678,7 +1678,7 @@ impl App {
                 if !folders.iter().any(|folder| folder.id == 1) {
                     folders.push(crate::folders::Folder::archive());
                 }
-                self.folders = folders;
+                self.folders = crate::folders::Folder::with_builtin_views(folders);
                 if !self
                     .folders
                     .iter()
@@ -1729,7 +1729,7 @@ impl App {
                 self.user_name = user_name;
                 self.screen = Screen::Main;
                 self.replace_dialogs(chats);
-                self.status_message = Some("Cached conversations · connecting…".to_owned());
+                self.status_message = Some("显示缓存的聊天 · 正在连接…".to_owned());
                 Vec::new()
             }
             NetworkEvent::CachedHistory {
@@ -2050,9 +2050,9 @@ impl App {
                 }
                 let location = sanitize_terminal_line(&path.display().to_string());
                 self.status_message = Some(match self.settings.download_behavior {
-                    DownloadBehavior::CacheOnly => format!("Downloaded to {location}"),
+                    DownloadBehavior::CacheOnly => format!("已下载到 {location}"),
                     DownloadBehavior::RevealOnActivation => {
-                        format!("Downloaded to {location} · activate again to reveal")
+                        format!("已下载到 {location} · 再按一次在访达中显示")
                     }
                 });
                 Vec::new()
@@ -2120,7 +2120,7 @@ impl App {
                 error,
             } => {
                 self.status_message =
-                    Some(format!("Button failed: {}", sanitize_terminal_line(&error)));
+                    Some(format!("按钮操作失败：{}", sanitize_terminal_line(&error)));
                 Vec::new()
             }
             NetworkEvent::Status(status) => {
@@ -2223,12 +2223,12 @@ impl App {
     #[must_use]
     pub const fn auth_progress_label(&self) -> Option<&'static str> {
         match self.auth_progress {
-            Some(AuthProgress::RequestCode) => Some("Requesting a login code…"),
-            Some(AuthProgress::StartQr) => Some("Preparing QR sign-in…"),
-            Some(AuthProgress::CheckCode) => Some("Checking login code…"),
-            Some(AuthProgress::CheckPassword) => Some("Checking 2FA password…"),
-            Some(AuthProgress::WaitQr) => Some("Waiting for approval in Telegram…"),
-            Some(AuthProgress::Restart) => Some("Returning to phone sign-in…"),
+            Some(AuthProgress::RequestCode) => Some("正在请求登录验证码…"),
+            Some(AuthProgress::StartQr) => Some("正在准备扫码登录…"),
+            Some(AuthProgress::CheckCode) => Some("正在验证登录码…"),
+            Some(AuthProgress::CheckPassword) => Some("正在验证两步验证密码…"),
+            Some(AuthProgress::WaitQr) => Some("等待在 Telegram 中确认…"),
+            Some(AuthProgress::Restart) => Some("正在返回手机号登录…"),
             None => None,
         }
     }
@@ -2704,7 +2704,7 @@ impl App {
         if !value.is_empty()
             && let Err(error) = crate::config::validate_proxy(&value)
         {
-            self.status_message = Some(format!("Invalid proxy: {error}"));
+            self.status_message = Some(format!("代理地址无效：{error}"));
             return Vec::new();
         }
         let previous = self.settings.clone();
@@ -2720,7 +2720,7 @@ impl App {
                     return Vec::new();
                 }
             }
-            None => self.status_message = Some("Proxy changed for this session".to_owned()),
+            None => self.status_message = Some("代理只在本次运行中生效".to_owned()),
         }
         self.proxy_edit = None;
         let account = self.active_account();
@@ -2926,7 +2926,7 @@ impl App {
             }
             if self.draft_data_mut(chat_id).reply.take().is_some() {
                 self.selected_message = None;
-                self.status_message = Some("Reply cancelled · draft kept".to_owned());
+                self.status_message = Some("已取消回复 · 草稿保留".to_owned());
                 return Vec::new();
             }
             self.mode = Mode::Navigate;
@@ -3107,7 +3107,7 @@ impl App {
                     return Vec::new();
                 };
                 if account == 0 || account > self.settings.account_count {
-                    self.status_message = Some("That account slot has not been added".to_owned());
+                    self.status_message = Some("这个账号槽还没有添加".to_owned());
                     Vec::new()
                 } else {
                     self.activate_account(account, self.settings.account_count)
@@ -3140,7 +3140,7 @@ impl App {
 
     fn add_account(&mut self) -> Vec<TelegramCommand> {
         if self.settings.account_count >= MAX_ACCOUNTS {
-            self.status_message = Some(format!("Account limit reached ({MAX_ACCOUNTS})"));
+            self.status_message = Some(format!("已达到账号上限（{MAX_ACCOUNTS}）"));
             return Vec::new();
         }
         let account = self.settings.account_count.saturating_add(1);
@@ -3152,11 +3152,11 @@ impl App {
             if self.mode == Mode::Accounts {
                 self.mode = self.mode_before_accounts;
             }
-            self.status_message = Some(format!("Account {account} is already active"));
+            self.status_message = Some(format!("账号 {account} 已经是当前账号"));
             return Vec::new();
         }
         if account == 0 || account > account_count || account_count > MAX_ACCOUNTS {
-            self.status_message = Some("Invalid account slot".to_owned());
+            self.status_message = Some("无效的账号槽".to_owned());
             return Vec::new();
         }
 
@@ -3216,7 +3216,7 @@ impl App {
             terminal_focused,
             terminal_background,
             qr_render_mode,
-            status_message: Some(format!("Switching to Account {account}…")),
+            status_message: Some(format!("正在切换到账号 {account}…")),
             force_redraw: true,
             ..Self::default()
         };
@@ -3244,18 +3244,18 @@ impl App {
             _ => return,
         }
         let Some(path) = self.settings_path.as_deref() else {
-            self.status_message = Some("Settings changed for this session".to_owned());
+            self.status_message = Some("设置只在本次运行中生效".to_owned());
             return;
         };
         if let Err(error) = self.settings.clone().save_to(path) {
             self.settings = previous.clone();
             self.available_update = previous_available_update;
             self.status_message = Some(format!(
-                "Could not save settings: {}",
+                "保存设置失败：{}",
                 sanitize_terminal_line(&error.to_string())
             ));
         } else {
-            self.status_message = Some("Settings saved".to_owned());
+            self.status_message = Some("设置已保存".to_owned());
         }
     }
 
@@ -3334,7 +3334,7 @@ impl App {
             id: local_id,
             chat_id,
             sender_username: None,
-            sender: "You".to_owned(),
+            sender: "我".to_owned(),
             reply_to: reply_to.clone(),
             text: text.clone(),
             timestamp: Utc::now(),
@@ -3391,7 +3391,7 @@ impl App {
                 id: local_id,
                 chat_id,
                 sender_username: None,
-                sender: "You".to_owned(),
+                sender: "我".to_owned(),
                 reply_to: item_reply.clone(),
                 text: item_caption.clone(),
                 timestamp: Utc::now(),
@@ -3410,7 +3410,7 @@ impl App {
                 reply_to: item_reply.map(|reply| reply.message_id),
             });
         }
-        self.status_message = Some(format!("Sending {total} attachment(s)…"));
+        self.status_message = Some(format!("正在发送 {total} 个附件…"));
         commands
     }
 
@@ -3422,7 +3422,7 @@ impl App {
             .map(|message| message.id)
             .collect::<Vec<_>>();
         if message_ids.is_empty() {
-            self.status_message = Some("No sent messages are loaded".to_owned());
+            self.status_message = Some("还没有加载已发送的消息".to_owned());
             return Vec::new();
         }
         let current = self
@@ -3470,7 +3470,7 @@ impl App {
             })
             .cloned();
         let Some(target) = target else {
-            self.status_message = Some("No sent message is available to reply to".to_owned());
+            self.status_message = Some("没有可回复的已发送消息".to_owned());
             return Vec::new();
         };
         if target.id <= 0 {
@@ -3599,7 +3599,7 @@ impl App {
                 Some("This button requires a graphical Telegram client".to_owned());
             return Vec::new();
         }
-        self.status_message = Some(format!("Activating {}…", button.label));
+        self.status_message = Some(format!("正在触发 {}…", button.label));
         vec![TelegramCommand::ActivateButton {
             chat_id,
             message_id,
@@ -3622,7 +3622,7 @@ impl App {
                 message.delivery = Delivery::Pending;
             }
             self.retry_attachments.remove(&(chat_id, message_id));
-            self.status_message = Some("Retrying attachment…".to_owned());
+            self.status_message = Some("正在重试附件…".to_owned());
             return vec![TelegramCommand::SendAttachment {
                 chat_id,
                 local_id: message_id,
@@ -3668,7 +3668,7 @@ impl App {
                             sanitize_terminal_line(&error.to_string())
                         ));
                     } else {
-                        self.status_message = Some(format!("Revealed {location}"));
+                        self.status_message = Some(format!("已在访达中显示 {location}"));
                     }
                     return Vec::new();
                 }
@@ -3866,7 +3866,7 @@ impl App {
             })
             .or_else(|| links.first());
         let Some(link) = selected else {
-            self.status_message = Some("Selected message has no link".to_owned());
+            self.status_message = Some("选中的消息没有链接".to_owned());
             return Vec::new();
         };
         self.activate_url(&link.url)
@@ -3878,13 +3878,13 @@ impl App {
         }
         if telegram_link(url).is_some() {
             self.pending_telegram_link = Some(url.to_owned());
-            self.status_message = Some("Opening Telegram link…".to_owned());
+            self.status_message = Some("正在打开 Telegram 链接…".to_owned());
             return vec![TelegramCommand::ResolveTelegramLink {
                 url: url.to_owned(),
             }];
         }
         match open_external_url(url) {
-            Ok(()) => self.status_message = Some("Opened link in your browser".to_owned()),
+            Ok(()) => self.status_message = Some("已在浏览器中打开链接".to_owned()),
             Err(error) => {
                 self.status_message = Some(format!(
                     "Could not open link: {}",
@@ -3916,11 +3916,11 @@ impl App {
             return Vec::new();
         };
         let Some(reply) = message.reply_to else {
-            self.status_message = Some("Selected message is not a reply".to_owned());
+            self.status_message = Some("选中的消息不是回复".to_owned());
             return Vec::new();
         };
         if self.reply_is_unavailable(&reply) {
-            self.status_message = Some("Original message is no longer available".to_owned());
+            self.status_message = Some("原消息已不可用".to_owned());
             return Vec::new();
         }
         if let Some(target) = self.reply_message(&reply).cloned() {
@@ -3948,7 +3948,7 @@ impl App {
                 && request.target_chat == reply.chat_id
                 && request.target_message == reply.message_id
         }) {
-            self.status_message = Some(format!("Loading reply #{}…", reply.message_id));
+            self.status_message = Some(format!("正在加载回复 #{}…", reply.message_id));
             return Vec::new();
         }
         let request_id = self.next_history_request_id;
@@ -3960,7 +3960,7 @@ impl App {
             target_message: reply.message_id,
             request_id,
         });
-        self.status_message = Some(format!("Loading reply #{}…", reply.message_id));
+        self.status_message = Some(format!("正在加载回复 #{}…", reply.message_id));
         vec![TelegramCommand::LoadMessage {
             chat_id,
             source_message_id: message.id,
@@ -3978,7 +3978,7 @@ impl App {
         // A non-zero detached state instructs the renderer to honor the
         // semantic anchor instead of snapping back to the latest message.
         self.message_scroll = 1;
-        self.status_message = Some(format!("Reply target #{message_id}"));
+        self.status_message = Some(format!("回复目标 #{message_id}"));
     }
 
     fn open_resolved_link(
@@ -4515,10 +4515,9 @@ impl App {
             if self
                 .status_message
                 .as_deref()
-                .is_some_and(|status| status.starts_with("Loading reply #"))
+                .is_some_and(|status| status.starts_with("正在加载回复 #"))
             {
-                self.status_message =
-                    Some("Reply target changed before loading completed".to_owned());
+                self.status_message = Some("加载完成前回复目标已变化".to_owned());
             }
             return Vec::new();
         }
@@ -4530,7 +4529,7 @@ impl App {
             if self
                 .status_message
                 .as_deref()
-                .is_some_and(|status| status.starts_with("Loading reply #"))
+                .is_some_and(|status| status.starts_with("正在加载回复 #"))
             {
                 self.status_message = None;
             }
@@ -4542,7 +4541,7 @@ impl App {
             message_id: request.target_message,
             sender: None,
         }) {
-            self.status_message = Some("Original message is no longer available".to_owned());
+            self.status_message = Some("原消息已不可用".to_owned());
             return Vec::new();
         }
         match result {
@@ -4588,7 +4587,7 @@ impl App {
                 self.prune_message_cache();
             }
             Ok(_) => {
-                self.status_message = Some("Telegram returned the wrong reply target".to_owned());
+                self.status_message = Some("Telegram 返回了错误的回复目标".to_owned());
             }
             Err(error) => {
                 self.status_message = Some(format!(
@@ -4662,11 +4661,11 @@ impl App {
             .find(|chat| chat.id == chat_id)
             .map_or_else(|| "conversation".to_owned(), |chat| chat.title.clone());
         self.status_message = Some(if retry_available && active {
-            format!("Message not sent: {error} · Enter retries")
+            format!("消息未发送：{error} · Enter 重试")
         } else if active {
-            format!("Message not sent: {error}")
+            format!("消息未发送：{error}")
         } else {
-            format!("Message to {chat_title} not sent: {error}")
+            format!("发给 {chat_title} 的消息未发送：{error}")
         });
         Vec::new()
     }
@@ -5420,14 +5419,8 @@ mod tests {
             terminal
                 .draw(|frame| crate::ui::render(frame, &mut app))
                 .unwrap();
-            let text = terminal
-                .backend()
-                .buffer()
-                .content
-                .iter()
-                .map(ratatui::buffer::Cell::symbol)
-                .collect::<String>();
-            assert!(text.contains("Reactions"));
+            let text = crate::ui::buffer_text(terminal.backend().buffer());
+            assert!(text.contains("回应"));
             assert!(text.contains("Love"));
             assert!(text.contains('●'));
         }
@@ -5550,7 +5543,7 @@ mod tests {
                 .error
                 .as_ref()
                 .unwrap()
-                .contains("deleted")
+                .contains("删除")
         );
     }
 
@@ -5685,15 +5678,9 @@ mod tests {
         terminal
             .draw(|frame| crate::ui::render(frame, &mut app))
             .unwrap();
-        let text = terminal
-            .backend()
-            .buffer()
-            .content
-            .iter()
-            .map(ratatui::buffer::Cell::symbol)
-            .collect::<String>();
-        assert!(text.contains("Recent"));
-        assert!(text.contains("Favorites"));
+        let text = crate::ui::buffer_text(terminal.backend().buffer());
+        assert!(text.contains("最近"));
+        assert!(text.contains("收藏"));
         assert!(text.contains("Pack"));
         assert!(text.contains("😀"), "cells without thumbnails show emoji");
         // Visible cells queue their thumbnails under a small download budget.
@@ -5885,15 +5872,9 @@ mod tests {
             terminal
                 .draw(|frame| crate::ui::render(frame, &mut app))
                 .unwrap();
-            let text = terminal
-                .backend()
-                .buffer()
-                .content
-                .iter()
-                .map(ratatui::buffer::Cell::symbol)
-                .collect::<String>();
+            let text = crate::ui::buffer_text(terminal.backend().buffer());
             assert!(text.contains("Choose your drink"));
-            assert!(text.contains("anonymous"));
+            assert!(text.contains("匿名"));
             assert!(!text.contains('%'), "hide results before voting");
         }
         let (x, _, y, _) = app.polls.hit_rows[0];
@@ -5942,13 +5923,7 @@ mod tests {
         terminal
             .draw(|frame| crate::ui::render(frame, &mut app))
             .unwrap();
-        let text = terminal
-            .backend()
-            .buffer()
-            .content
-            .iter()
-            .map(ratatui::buffer::Cell::symbol)
-            .collect::<String>();
+        let text = crate::ui::buffer_text(terminal.backend().buffer());
         assert!(text.contains("Vote status is uncertain"));
         let commands = app.run_binding("refresh", 1);
         let [TelegramCommand::LoadPoll { request_id, .. }] = commands.as_slice() else {
@@ -6020,7 +5995,7 @@ mod tests {
                 .error
                 .as_ref()
                 .unwrap()
-                .contains("deleted")
+                .contains("删除")
         );
     }
 
@@ -6595,7 +6570,7 @@ mod tests {
                 hint: Some("pet".to_owned())
             })
         );
-        assert_eq!(app.auth_progress_label(), Some("Checking 2FA password…"));
+        assert_eq!(app.auth_progress_label(), Some("正在验证两步验证密码…"));
         assert!(app.auth_is_submitting());
     }
 
@@ -6609,7 +6584,7 @@ mod tests {
             app.handle_action(KeyAction::Enter),
             vec![TelegramCommand::SubmitPhone("+1".to_owned())]
         );
-        assert_eq!(app.auth_progress_label(), Some("Requesting a login code…"));
+        assert_eq!(app.auth_progress_label(), Some("正在请求登录验证码…"));
         assert!(app.auth_input().is_empty());
         app.handle_action(KeyAction::Character('9'));
         assert!(app.auth_input().is_empty());
@@ -6624,7 +6599,7 @@ mod tests {
             app.handle_action(KeyAction::Enter),
             vec![TelegramCommand::SubmitCode("12".to_owned())]
         );
-        assert_eq!(app.auth_progress_label(), Some("Checking login code…"));
+        assert_eq!(app.auth_progress_label(), Some("正在验证登录码…"));
 
         app.handle_network(NetworkEvent::Error("Incorrect code".to_owned()));
         assert!(!app.auth_is_submitting());
@@ -6644,16 +6619,13 @@ mod tests {
         app.handle_action(KeyAction::Character('+'));
         assert_eq!(app.handle_key(&tab), vec![TelegramCommand::StartQrAuth]);
         assert!(app.auth_input().is_empty());
-        assert_eq!(app.auth_progress_label(), Some("Preparing QR sign-in…"));
+        assert_eq!(app.auth_progress_label(), Some("正在准备扫码登录…"));
 
         let secret_url = "tg://login?token=do-not-print";
         app.handle_network(NetworkEvent::Auth(AuthPrompt::Qr {
             url: secret_url.to_owned(),
         }));
-        assert_eq!(
-            app.auth_progress_label(),
-            Some("Waiting for approval in Telegram…")
-        );
+        assert_eq!(app.auth_progress_label(), Some("等待在 Telegram 中确认…"));
         assert!(app.needs_animation());
         assert!(!format!("{:?}", app.screen).contains(secret_url));
         assert_eq!(app.qr_render_mode(), QrRenderMode::Compact);
@@ -6661,17 +6633,11 @@ mod tests {
         assert_eq!(app.qr_render_mode(), QrRenderMode::Compatible);
         assert!(app.handle_key(&back_tab).is_empty());
         assert_eq!(app.qr_render_mode(), QrRenderMode::Compact);
-        assert_eq!(
-            app.auth_progress_label(),
-            Some("Waiting for approval in Telegram…")
-        );
+        assert_eq!(app.auth_progress_label(), Some("等待在 Telegram 中确认…"));
         assert_eq!(app.handle_key(&escape), vec![TelegramCommand::RestartAuth]);
         assert_eq!(app.screen, Screen::Auth(AuthPhase::Phone));
         assert!(app.auth_is_submitting());
-        assert_eq!(
-            app.auth_progress_label(),
-            Some("Returning to phone sign-in…")
-        );
+        assert_eq!(app.auth_progress_label(), Some("正在返回手机号登录…"));
         app.handle_network(NetworkEvent::Auth(AuthPrompt::Phone));
         assert!(!app.auth_is_submitting());
     }
@@ -6782,10 +6748,7 @@ mod tests {
         assert!(app.auth_input().is_empty());
         assert!(app.handle_action(KeyAction::Tab).is_empty());
         assert!(app.handle_action(KeyAction::Enter).is_empty());
-        assert_eq!(
-            app.auth_progress_label(),
-            Some("Returning to phone sign-in…")
-        );
+        assert_eq!(app.auth_progress_label(), Some("正在返回手机号登录…"));
 
         app.handle_network(NetworkEvent::Auth(AuthPrompt::Phone));
         assert!(!app.auth_is_submitting());
@@ -6905,14 +6868,8 @@ mod tests {
         terminal
             .draw(|frame| crate::ui::render(frame, &mut app))
             .unwrap();
-        let text = terminal
-            .backend()
-            .buffer()
-            .content
-            .iter()
-            .map(ratatui::buffer::Cell::symbol)
-            .collect::<String>();
-        assert!(text.contains("Mention"));
+        let text = crate::ui::buffer_text(terminal.backend().buffer());
+        assert!(text.contains("提及"));
         assert!(text.contains("@alice"));
         assert!(text.contains("@robo_bot"));
         app.handle_action(KeyAction::Character('r'));
@@ -7053,10 +7010,7 @@ mod tests {
         assert_eq!(app.mode, Mode::Compose);
         assert!(app.active_reply_target().is_none());
         assert_eq!(app.active_draft().map(TextInput::value), Some("x"));
-        assert_eq!(
-            app.status_message.as_deref(),
-            Some("Reply cancelled · draft kept")
-        );
+        assert_eq!(app.status_message.as_deref(), Some("已取消回复 · 草稿保留"));
 
         app.handle_action(KeyAction::Escape);
         assert_eq!(app.mode, Mode::Navigate);
@@ -7534,10 +7488,7 @@ mod tests {
         assert!(app.chats.is_empty());
         assert!(app.messages.is_empty());
         assert!(app.user_name.is_none());
-        assert_eq!(
-            app.status_message.as_deref(),
-            Some("Switching to Account 2…")
-        );
+        assert_eq!(app.status_message.as_deref(), Some("正在切换到账号 2…"));
         assert_eq!(
             Settings::load_from(&path).expect("persisted account selection"),
             *app.settings()
@@ -7580,10 +7531,7 @@ mod tests {
         full.screen = Screen::Fatal("network failed".to_owned());
         assert!(full.handle_action(KeyAction::AddAccount).is_empty());
         assert_eq!(full.active_account(), MAX_ACCOUNTS);
-        assert_eq!(
-            full.status_message.as_deref(),
-            Some("Account limit reached (8)")
-        );
+        assert_eq!(full.status_message.as_deref(), Some("已达到账号上限（8）"));
     }
 
     #[test]
@@ -8019,10 +7967,7 @@ mod tests {
         .unwrap();
         let error = crate::keymap::Keymap::reload(&path).unwrap_err();
         app.configuration_failed(&error.to_string());
-        assert_eq!(
-            app.keymap.ghost_text,
-            "{send} to send · {stickers} for stickers"
-        );
+        assert_eq!(app.keymap.ghost_text, "{send} 发送 · {stickers} 贴纸");
         fs::write(&path, "return {nerd_font=true, ghost_text='new', statusline={right={'dc'}}, notifications={enabled=false}}").unwrap();
         app.install_configuration(crate::keymap::Keymap::reload(&path).unwrap());
         assert!(app.keymap.nerd_font);
@@ -8047,13 +7992,7 @@ mod tests {
             terminal
                 .draw(|frame| crate::ui::render(frame, &mut app))
                 .unwrap();
-            let text = terminal
-                .backend()
-                .buffer()
-                .content
-                .iter()
-                .map(ratatui::buffer::Cell::symbol)
-                .collect::<String>();
+            let text = crate::ui::buffer_text(terminal.backend().buffer());
             if mode == Mode::Help {
                 assert!(text.contains(":quit"));
             } else {
@@ -8172,7 +8111,7 @@ mod tests {
             result: Ok(preview),
         });
         assert_eq!(app.invites.selected, 0);
-        assert_eq!(app.invite_action(), Some("Request to join"));
+        assert_eq!(app.invite_action(), Some("申请加入"));
         for (width, height) in [(82, 24), (40, 12)] {
             let mut terminal =
                 ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
@@ -8209,7 +8148,7 @@ mod tests {
             app.status_message
                 .as_ref()
                 .unwrap()
-                .contains("waiting for an administrator")
+                .contains("等待管理员处理")
         );
         assert!(!format!("{:?}", outgoing[0]).contains("test_invite"));
     }
@@ -8564,7 +8503,7 @@ mod tests {
         assert!(
             app.status_message
                 .as_deref()
-                .is_some_and(|status| status.contains("Loading reply"))
+                .is_some_and(|status| status.contains("正在加载回复"))
         );
 
         let mut target = message(80, 1, "reply target", false);
@@ -8750,7 +8689,7 @@ mod tests {
         assert!(
             app.status_message
                 .as_deref()
-                .is_some_and(|status| status.contains("target changed"))
+                .is_some_and(|status| status.contains("回复目标已变化"))
         );
 
         // A fresh request records peer 3 and must reject the same message ID
@@ -8766,7 +8705,7 @@ mod tests {
         assert!(
             app.status_message
                 .as_deref()
-                .is_some_and(|status| status.contains("wrong reply target"))
+                .is_some_and(|status| status.contains("错误的回复目标"))
         );
         assert!(
             !app.messages
@@ -8845,7 +8784,7 @@ mod tests {
             id: -1,
             chat_id: 1,
             sender_username: None,
-            sender: "You".to_owned(),
+            sender: "我".to_owned(),
             reply_to: None,
             text: String::new(),
             timestamp: Utc::now(),
@@ -9466,7 +9405,7 @@ mod tests {
             .is_empty()
         );
         assert_eq!(app.mode, Mode::PinnedMessages);
-        assert!(app.message_pins.error.as_ref().unwrap().contains("deleted"));
+        assert!(app.message_pins.error.as_ref().unwrap().contains("删除"));
         assert!(app.active_messages().iter().all(|message| message.id != 20));
         assert_eq!(app.active_draft().unwrap().value(), "unsent");
         let commands = app.run_binding("refresh", 1);
@@ -9624,16 +9563,10 @@ mod tests {
             terminal
                 .draw(|frame| crate::ui::render(frame, &mut app))
                 .unwrap();
-            let text = terminal
-                .backend()
-                .buffer()
-                .content
-                .iter()
-                .map(ratatui::buffer::Cell::symbol)
-                .collect::<String>();
-            assert!(text.contains("Telegram search"));
+            let text = crate::ui::buffer_text(terminal.backend().buffer());
+            assert!(text.contains("Telegram 云端搜索"));
             if width == 110 {
-                assert!(text.contains("from @ada · file"));
+                assert!(text.contains("来自 @ada · file"));
             }
             assert!(app.request_visible_read().is_empty());
             assert!(
@@ -9951,7 +9884,7 @@ mod tests {
             app.status_message
                 .as_deref()
                 .unwrap()
-                .starts_with("Could not reveal attachment")
+                .starts_with("无法显示附件")
         );
         assert!(matches!(
             app.handle_key(&key).as_slice(),
@@ -10558,7 +10491,7 @@ mod tests {
                 .error
                 .as_ref()
                 .unwrap()
-                .contains("changed")
+                .contains("变化")
         );
     }
 
@@ -10637,14 +10570,8 @@ mod tests {
             terminal
                 .draw(|frame| crate::ui::render(frame, &mut app))
                 .unwrap();
-            let text = terminal
-                .backend()
-                .buffer()
-                .content
-                .iter()
-                .map(ratatui::buffer::Cell::symbol)
-                .collect::<String>();
-            assert!(text.contains("Unread mentions"));
+            let text = crate::ui::buffer_text(terminal.backend().buffer());
+            assert!(text.contains("未读提及"));
             assert!(!text.contains("Pattern"));
             assert!(app.request_visible_read().is_empty());
         }
@@ -10839,7 +10766,7 @@ mod tests {
         assert!(
             app.status_message
                 .as_deref()
-                .is_some_and(|message| message.contains("Invalid proxy"))
+                .is_some_and(|message| message.contains("代理地址无效"))
         );
         assert_eq!(app.settings().proxy, "");
     }

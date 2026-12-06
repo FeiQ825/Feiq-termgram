@@ -28,10 +28,8 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     ])
     .split(area);
     let count = app.draft_attachments().len();
-    let chat = app
-        .active_chat()
-        .map_or("Conversation", |chat| chat.title.as_str());
-    let block = pane_block(format!(" {chat} · {count} attachments "), true);
+    let chat = app.active_chat().map_or("对话", |chat| chat.title.as_str());
+    let block = pane_block(format!(" {chat} · {count} 个附件 "), true);
     let inner = block.inner(rows[0]);
     frame.render_widget(block, rows[0]);
     let selected = app.attachment_draft.selected.min(count.saturating_sub(1));
@@ -48,9 +46,9 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     } else if count == 0 {
         frame.render_widget(
             Paragraph::new(if app.preparing_attachments() {
-                "Preparing files…"
+                "正在准备文件…"
             } else {
-                "No attachments. Add files, then review them before sending."
+                "还没有附件。添加文件后，发送前可以在这里检查。"
             })
             .style(Style::default().fg(MUTED)),
             inner,
@@ -69,7 +67,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                         &sanitize_terminal_line(&name),
                         usize::from(inner.width.saturating_sub(22)),
                     )),
-                    Cell::from(if file.as_photo { "Photo" } else { "File" })
+                    Cell::from(if file.as_photo { "图片" } else { "文件" })
                         .style(Style::default().fg(ACCENT)),
                     Cell::from(Line::from(human_size(file.size)).alignment(Alignment::Right))
                         .style(Style::default().fg(MUTED)),
@@ -110,17 +108,17 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         );
     }
     let hint = |action| app.keymap.hint(Context::Attachments, action);
-    let close = format!("{} back", hint("cancel"));
+    let close = format!("{} 返回", hint("cancel"));
     let footer = Layout::horizontal([
         Constraint::Min(0),
         Constraint::Length(clamp_u16(close.width() + 1)),
     ])
     .split(rows[2]);
     let controls = if app.attachment_draft.preview {
-        format!("{} reveal", hint("reveal"))
+        format!("{} 显示", hint("reveal"))
     } else if area.width < 72 {
         format!(
-            "{} caption · {} add · {} help",
+            "{} 说明 · {} 添加 · {} 帮助",
             hint("compose"),
             hint("attach"),
             hint("help")
@@ -153,10 +151,10 @@ pub(super) fn composer_summary(frame: &mut Frame<'_>, inner: Rect, app: &AppStat
     if app.preparing_attachments() || !app.draft_attachments().is_empty() {
         let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(inner);
         let label = if app.preparing_attachments() {
-            "Preparing attachments…".to_owned()
+            "正在准备附件…".to_owned()
         } else {
             format!(
-                "{} attachments · {} review",
+                "{} 附件 · {} 查看",
                 app.draft_attachments().len(),
                 app.keymap.hint(Context::Compose, "attachments")
             )

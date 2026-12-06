@@ -50,6 +50,29 @@ const DANGER: Color = Color::Rgb(242, 139, 130);
 // large in an 80 x 24 terminal.
 const QR_QUIET_ZONE: usize = 2;
 
+/// Flatten terminal cells into text without the placeholder cells that follow
+/// double-width glyphs, so tests can match contiguous CJK strings.
+#[cfg(test)]
+pub(crate) fn cells_text<'a>(cells: impl Iterator<Item = &'a ratatui::buffer::Cell>) -> String {
+    let mut text = String::new();
+    let mut skip = 0_u16;
+    for cell in cells {
+        if skip > 0 {
+            skip -= 1;
+            continue;
+        }
+        let symbol = cell.symbol();
+        text.push_str(symbol);
+        skip = u16::try_from(UnicodeWidthStr::width(symbol).saturating_sub(1)).unwrap_or(0);
+    }
+    text
+}
+
+#[cfg(test)]
+pub(crate) fn buffer_text(buffer: &ratatui::buffer::Buffer) -> String {
+    cells_text(buffer.content().iter())
+}
+
 pub fn render(frame: &mut Frame<'_>, app: &mut AppState) {
     app.set_visible_polls(Vec::new());
     app.set_visible_reactions(Vec::new());
@@ -59,7 +82,7 @@ pub fn render(frame: &mut Frame<'_>, app: &mut AppState) {
     app.clear_message_hit_regions();
     if area.width < 40 || area.height < 10 {
         frame.render_widget(
-            Paragraph::new("Terminal too small\nminimum 40 × 10")
+            Paragraph::new("终端窗口太小\n至少需要 40 × 10")
                 .alignment(Alignment::Center)
                 .style(Style::default().fg(WARNING)),
             area,
@@ -81,7 +104,7 @@ pub fn render(frame: &mut Frame<'_>, app: &mut AppState) {
 fn account_controls(app: &AppState, context: Context) -> String {
     let hint = |action| app.keymap.hint(context, action);
     format!(
-        "{} quit · {} next · {} add account",
+        "{} 退出 · {} 下一个 · {} 添加账号",
         hint("quit"),
         hint("next_account"),
         hint("add_account")
@@ -91,7 +114,7 @@ fn account_controls(app: &AppState, context: Context) -> String {
 fn overlay_controls(app: &AppState, action: &str) -> String {
     let hint = |action| app.keymap.hint(Context::Overlay, action);
     format!(
-        "{} {action} · {} close\n{}/{} select",
+        "{} {action} · {} 关闭\n{}/{} 选择",
         hint("open"),
         hint("cancel"),
         hint("up"),
@@ -103,13 +126,13 @@ fn render_connecting(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let spinner = spinner(app.tick);
     let mut lines = vec![
         Line::from(Span::styled(
-            format!("Termgram · Account {}", app.active_account()),
+            format!("Termgram · 账号 {}", app.active_account()),
             Style::default().fg(ACCENT).bold(),
         )),
         Line::from(""),
-        Line::from(format!("{spinner}  Connecting to Telegram…")),
+        Line::from(format!("{spinner}  正在连接 Telegram…")),
         Line::from(Span::styled(
-            format!("{}, p proxy", account_controls(app, Context::Global)),
+            format!("{}，p 代理", account_controls(app, Context::Global)),
             Style::default().fg(MUTED),
         )),
     ];
@@ -125,9 +148,9 @@ fn render_connecting(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
 fn auth_controls(app: &AppState, phase: &AuthPhase) -> String {
     let hint = |action| app.keymap.hint(Context::Input, action);
     let primary = if matches!(phase, AuthPhase::Phone) {
-        format!("{} QR · p proxy", hint("focus"))
+        format!("{} 扫码 · p 代理", hint("focus"))
     } else {
-        format!("{} starts over", hint("cancel"))
+        format!("{} 重新开始", hint("cancel"))
     };
     format!("{primary} · {}", account_controls(app, Context::Input))
 }
@@ -160,10 +183,7 @@ fn render_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, phase: &AuthPh
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
             .border_style(Style::default().fg(ACCENT))
-            .title(format!(
-                " Termgram · Account {} · Sign in ",
-                app.active_account()
-            )),
+            .title(format!(" Termgram · 账号 {} · 登录 ", app.active_account())),
         popup,
     );
     let inner = popup.inner(ratatui::layout::Margin {
@@ -181,20 +201,16 @@ fn render_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, phase: &AuthPh
 
     let (title, detail, masked): (&str, String, bool) = match phase {
         AuthPhase::Phone => (
-            "Phone number",
-            "Use international format, for example +81 90 1234 5678.".to_owned(),
+            "手机号",
+            "请使用国际格式，例如 +81 90 1234 5678。".to_owned(),
             false,
         ),
         AuthPhase::Qr { .. } => unreachable!("QR authentication has a dedicated view"),
-        AuthPhase::Code { phone } => (
-            "Login code",
-            format!("Telegram sent a code for {phone}."),
-            false,
-        ),
+        AuthPhase::Code { phone } => ("验证码", format!("验证码已发送到 {phone}。"), false),
         AuthPhase::Password { hint } => (
-            "Two-step verification",
+            "两步验证",
             hint.clone()
-                .unwrap_or_else(|| "Enter your Telegram 2FA password.".to_owned()),
+                .unwrap_or_else(|| "请输入 Telegram 两步验证密码。".to_owned()),
             true,
         ),
     };
@@ -206,14 +222,14 @@ fn render_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, phase: &AuthPh
         .wrap(Wrap { trim: true }),
         chunks[0],
     );
-    let submit_hint = format!("{} to continue", hint("open"));
+    let submit_hint = format!("{} 继续", hint("open"));
     render_input(
         frame,
         chunks[1],
         app.auth_input(),
         masked,
         if app.auth_is_submitting() {
-            "Submitted"
+            "已提交"
         } else {
             &submit_hint
         },
@@ -241,7 +257,7 @@ fn render_qr_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, url: &str) 
             frame,
             area,
             app,
-            &format!("Could not render this QR code. {cancel} for phone sign-in."),
+            &format!("无法显示二维码。按 {cancel} 改用手机号登录。"),
         );
         return;
     };
@@ -252,11 +268,11 @@ fn render_qr_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, url: &str) 
     let required_height = qr_height.saturating_add(1);
     if area.width < qr_width || area.height < required_height {
         let (mode_name, alternative) = match mode {
-            QrRenderMode::Compact => ("Compact", "full-cell"),
-            QrRenderMode::Compatible => ("Full-cell", "compact"),
+            QrRenderMode::Compact => ("紧凑", "整格"),
+            QrRenderMode::Compatible => ("整格", "紧凑"),
         };
         let message = format!(
-            "{mode_name} QR needs at least {qr_width} × {required_height} terminal cells. Resize, {display} for {alternative} mode, or {cancel} for phone sign-in."
+            "当前为{mode_name}二维码，至少需要 {qr_width} × {required_height} 个终端格子。请放大窗口，按 {display} 切换到{alternative}模式，或按 {cancel} 改用手机号登录。"
         );
         let message = app
             .status_message
@@ -268,17 +284,17 @@ fn render_qr_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, url: &str) 
 
     let (guidance, style) = if let Some(message) = &app.status_message {
         (
-            format!("{message} · {display} display · {cancel} phone · {accounts}"),
+            format!("{message} · {display} 切换显示 · {cancel} 手机号 · {accounts}"),
             Style::default().fg(DANGER),
         )
     } else {
         let alternative = match mode {
-            QrRenderMode::Compact => "full",
-            QrRenderMode::Compatible => "compact",
+            QrRenderMode::Compact => "整格",
+            QrRenderMode::Compatible => "紧凑",
         };
         (
             format!(
-                "{} Telegram: Devices→Link Desktop · {display} {alternative} · {cancel} phone · {accounts}",
+                "{} 手机 Telegram：设置 → 设备 → 连接桌面设备 · {display} {alternative} · {cancel} 手机号 · {accounts}",
                 spinner(app.tick),
             ),
             Style::default().fg(WARNING).bold(),
@@ -291,9 +307,7 @@ fn render_qr_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, url: &str) 
             frame,
             area,
             app,
-            &format!(
-                "{guidance}\n\nResize the terminal to show the QR code, or {cancel} for phone sign-in."
-            ),
+            &format!("{guidance}\n\n请放大终端窗口以显示二维码，或按 {cancel} 改用手机号登录。"),
         );
         return;
     }
@@ -328,14 +342,14 @@ fn render_qr_unavailable(frame: &mut Frame<'_>, area: Rect, app: &AppState, mess
         popup,
         vec![
             Line::from(Span::styled(
-                "Termgram · QR sign in",
+                "Termgram · 扫码登录",
                 Style::default().fg(ACCENT).bold(),
             )),
             Line::from(""),
             Line::from(message),
             Line::from(""),
             Line::from(Span::styled(
-                format!("{} quit", app.keymap.hint(Context::Input, "quit")),
+                format!("{} 退出", app.keymap.hint(Context::Input, "quit")),
                 Style::default().fg(MUTED),
             )),
         ],
@@ -546,10 +560,9 @@ fn render_main(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
 #[allow(clippy::too_many_lines)]
 fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     app.set_conversation_pane_region((area.x, area.right(), area.y, area.bottom()));
-    let title = app.active_chat().map_or_else(
-        || " Conversation ".to_owned(),
-        |chat| format!(" {} ", chat.title),
-    );
+    let title = app
+        .active_chat()
+        .map_or_else(|| " 对话 ".to_owned(), |chat| format!(" {} ", chat.title));
     let block = pane_block(
         title,
         app.focus == Focus::Conversation || app.mode == Mode::Compose,
@@ -565,7 +578,7 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         app.set_message_hit_regions(Vec::new());
         frame.render_widget(
             Paragraph::new(format!(
-                "Select a chat · {} open",
+                "选择一个聊天 · {} 打开",
                 app.keymap.hint(Context::Chats, "open")
             ))
             .alignment(Alignment::Center)
@@ -578,7 +591,7 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         && inner.height > 1
     {
         let label = format!(
-            "{} {} pins{} · {}",
+            "{} {} 置顶{} · {}",
             icons::Icons(app.keymap.nerd_font).pin(),
             app.keymap.hint(Context::Conversation, "pins"),
             count.map_or(String::new(), |n| format!(" ({n})")),
@@ -599,9 +612,9 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         app.new_messages_while_scrolled = 0;
         app.new_messages_to_anchor = 0;
         let text = if app.loading_history {
-            format!("{}  Loading messages…", spinner(app.tick))
+            format!("{}  正在加载消息…", spinner(app.tick))
         } else {
-            "No messages yet".to_owned()
+            "还没有消息".to_owned()
         };
         frame.render_widget(
             Paragraph::new(text)
@@ -622,7 +635,7 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         let start = lines.len();
         if app.unread_separator() == Some(message.id) {
             lines.push(Line::styled(
-                "  ── Unread messages ──",
+                "  ── 未读消息 ──",
                 Style::default().fg(ACCENT),
             ));
         }
@@ -877,7 +890,7 @@ fn render_new_message_badge(frame: &mut Frame<'_>, area: Rect, count: usize) {
     if count == 0 {
         return;
     }
-    let label = format!(" ↓ {count} new ");
+    let label = format!(" ↓ {count} 条新消息 ");
     let width = clamp_u16(UnicodeWidthStr::width(label.as_str()));
     let badge = Rect::new(
         area.right().saturating_sub(width),
@@ -896,7 +909,7 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
     let active = app.mode == Mode::Compose;
     let title = app.active_reply_target().map_or_else(String::new, |reply| {
         format!(
-            " Reply to #{} {} ",
+            " 回复 #{} {} ",
             reply.message_id,
             app.reply_message(reply)
                 .map(|message| message.sender.as_str())
@@ -909,8 +922,7 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
     frame.render_widget(block, area);
     if !enabled || app.active_chat_id.is_none() {
         frame.render_widget(
-            Paragraph::new("Open a conversation to write a message")
-                .style(Style::default().fg(MUTED)),
+            Paragraph::new("打开一个聊天后就可以写消息").style(Style::default().fg(MUTED)),
             inner,
         );
         return;
@@ -936,15 +948,12 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
                 .replace("{cancel}", &app.keymap.hint(Context::Compose, "cancel"))
                 .replace("{stickers}", &app.keymap.hint(Context::Compose, "stickers"))
         } else if app.focus == Focus::Chats {
-            format!("{} to compose", app.keymap.hint(Context::Chats, "compose"))
+            format!("{} 写消息", app.keymap.hint(Context::Chats, "compose"))
         } else if app.selected_message.is_some() {
-            format!(
-                "{} to reply",
-                app.keymap.hint(Context::Conversation, "compose")
-            )
+            format!("{} 回复", app.keymap.hint(Context::Conversation, "compose"))
         } else {
             format!(
-                "{} to compose",
+                "{} 写消息",
                 app.keymap.hint(Context::Conversation, "compose")
             )
         };
@@ -982,48 +991,76 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
 }
 
 fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
-    let popup = centered(area, area.width.min(68), 17_u16.min(area.height));
+    let popup = centered(area, area.width.min(84), area.height.min(32));
     frame.render_widget(Clear, popup);
     let block = Block::new()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(ACCENT))
-        .title(" Termgram settings ");
+        .title(" 设置 ");
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
     let settings = app.settings();
     let rows = [
         (
-            "Automatic update checks",
+            "自动检查更新",
             if settings.automatic_update_checks {
-                "On"
+                "开"
             } else {
-                "Off"
+                "关"
             },
         ),
-        ("Release channel", settings.release_channel.label()),
-        ("Downloads", settings.download_behavior.label()),
         (
-            "Message IDs",
+            "更新通道",
+            match settings.release_channel {
+                crate::config::ReleaseChannel::Stable => "稳定版",
+                crate::config::ReleaseChannel::Prerelease => "预发布版",
+            },
+        ),
+        (
+            "下载文件处理",
+            match settings.download_behavior {
+                DownloadBehavior::CacheOnly => "只保留缓存",
+                DownloadBehavior::RevealOnActivation => "下载后在访达中显示",
+            },
+        ),
+        (
+            "消息编号",
             if settings.show_message_ids {
-                "Shown"
+                "显示"
             } else {
-                "Hidden"
+                "隐藏"
             },
         ),
     ];
     let width = usize::from(inner.width.saturating_sub(4));
+    let section = |text: &'static str| {
+        Line::from(Span::styled(
+            format!("── {text} ──"),
+            Style::default().fg(ACCENT).bold(),
+        ))
+    };
+    let info = |text: String| Line::from(Span::styled(text, Style::default().fg(Color::Reset)));
     let mut lines = vec![
         Line::from(Span::styled(
-            "Only non-sensitive preferences are stored locally.",
+            format!(
+                "Termgram {} · 中文界面 · 频道支持 · 崩溃修复",
+                crate::VERSION
+            ),
             Style::default().fg(MUTED),
         )),
         Line::from(""),
+        section("更新"),
     ];
     let mut hit_regions = Vec::with_capacity(rows.len());
-    let mut row = inner.y.saturating_add(2);
+    let mut row = inner.y.saturating_add(lines.len() as u16);
     for (index, (label, value)) in rows.into_iter().enumerate() {
+        if index == 2 {
+            lines.push(Line::from(""));
+            lines.push(section("消息与下载"));
+            row = row.saturating_add(2);
+        }
         let selected = index == app.settings_selection();
         let prefix = if selected { "› " } else { "  " };
         let content_width = width.saturating_sub(UnicodeWidthStr::width(prefix));
@@ -1042,23 +1079,29 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         )));
         hit_regions.push((inner.x, inner.right(), row, index));
         row = row.saturating_add(1);
-        if index == 2 {
-            lines.push(Line::from(Span::styled(
-                match settings.download_behavior {
-                    DownloadBehavior::CacheOnly => "  Keep downloads for reuse.",
-                    DownloadBehavior::RevealOnActivation => {
-                        "  Activate a downloaded file to reveal it."
-                    }
-                },
-                Style::default().fg(MUTED),
-            )));
-            row = row.saturating_add(1);
-        }
     }
+    let proxy = if settings.proxy.is_empty() {
+        "直连（未设置代理）".to_owned()
+    } else {
+        crate::config::redact_proxy(&settings.proxy)
+    };
     lines.extend([
         Line::from(""),
+        section("账号与网络"),
+        info(format!("代理：{proxy}")),
+        info(format!("账号：{} 个", settings.account_count)),
         Line::from(Span::styled(
-            overlay_controls(app, "toggle"),
+            "  p 修改代理 · a 管理账号",
+            Style::default().fg(MUTED),
+        )),
+        Line::from(""),
+        section("使用提示"),
+        info("分类：聊天列表按 [ ] 切换 全部 / 未读 / 私聊 / 群组 / 频道".to_owned()),
+        info("搜索：聊天列表按 / 过滤；Ctrl-F 搜索消息".to_owned()),
+        info("帮助：按 ? 查看全部快捷键".to_owned()),
+        Line::from(""),
+        Line::from(Span::styled(
+            "↑↓ 选择 · Enter/←→ 切换 · Esc 关闭",
             Style::default().fg(MUTED),
         )),
     ]);
@@ -1074,13 +1117,13 @@ fn render_accounts(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(ACCENT))
-        .title(" Telegram accounts ");
+        .title(" Telegram 账号 ");
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
     let mut lines = vec![
         Line::from(Span::styled(
-            "Only the selected account stays connected.",
+            "同一时间只连接当前选中的账号。",
             Style::default().fg(MUTED),
         )),
         Line::from(""),
@@ -1091,11 +1134,11 @@ fn render_accounts(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         let active = account == app.active_account();
         let label = if active {
             format!(
-                "Account {account}  ·  {}  (active)",
-                app.user_name.as_deref().unwrap_or("signing in")
+                "账号 {account}  ·  {}  （当前）",
+                app.user_name.as_deref().unwrap_or("正在登录")
             )
         } else {
-            format!("Account {account}")
+            format!("账号 {account}")
         };
         lines.push(account_row(&label, selected));
         hit_regions.push((
@@ -1107,9 +1150,9 @@ fn render_accounts(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     }
     let add_selected = app.account_selection() == usize::from(app.account_count());
     let add_label = if app.account_count() < crate::config::MAX_ACCOUNTS {
-        "+ Add account".to_owned()
+        "+ 添加账号".to_owned()
     } else {
-        format!("Account limit reached ({})", crate::config::MAX_ACCOUNTS)
+        format!("已达到账号上限（{}）", crate::config::MAX_ACCOUNTS)
     };
     lines.push(account_row(&add_label, add_selected));
     hit_regions.push((
@@ -1124,7 +1167,7 @@ fn render_accounts(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     lines.extend([
         Line::from(""),
         Line::from(Span::styled(
-            overlay_controls(app, "switch"),
+            overlay_controls(app, "切换"),
             Style::default().fg(MUTED),
         )),
     ]);
@@ -1148,7 +1191,7 @@ fn render_fatal(frame: &mut Frame<'_>, area: Rect, app: &AppState, message: &str
         area,
         vec![
             Line::from(Span::styled(
-                "Termgram stopped",
+                "Termgram 已停止",
                 Style::default().fg(DANGER).bold(),
             )),
             Line::from(""),
@@ -1156,7 +1199,7 @@ fn render_fatal(frame: &mut Frame<'_>, area: Rect, app: &AppState, message: &str
             Line::from(""),
             Line::from(Span::styled(
                 format!(
-                    "Account {} · {} · p proxy",
+                    "账号 {} · {} · p 代理",
                     app.active_account(),
                     account_controls(app, Context::Global)
                 ),
@@ -1179,7 +1222,7 @@ fn render_proxy_dialog(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let text_width = width.saturating_sub(4);
     let detail = proxy_dialog_detail();
     let footer = format!(
-        "{} save · {} cancel",
+        "{} 保存 · {} 取消",
         app.keymap.hint(Context::Input, "open"),
         app.keymap.hint(Context::Input, "cancel")
     );
@@ -1198,7 +1241,7 @@ fn render_proxy_dialog(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(ACCENT))
-        .title(" Termgram · Proxy ");
+        .title(" Termgram · 代理 ");
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     let chunks = Layout::vertical([
@@ -1210,13 +1253,13 @@ fn render_proxy_dialog(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     .split(inner);
     frame.render_widget(
         Paragraph::new(vec![
-            Line::from(Span::styled("Proxy", Style::default().bold())),
+            Line::from(Span::styled("代理", Style::default().bold())),
             Line::from(Span::styled(detail, Style::default().fg(MUTED))),
         ])
         .wrap(Wrap { trim: true }),
         chunks[0],
     );
-    render_input(frame, chunks[1], input, false, "Enter to save", true);
+    render_input(frame, chunks[1], input, false, "Enter 保存", true);
     match &app.status_message {
         Some(message) => render_notice(frame, chunks[2], message, DANGER),
         None => frame.render_widget(Paragraph::new(""), chunks[2]),
@@ -1225,13 +1268,10 @@ fn render_proxy_dialog(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
 }
 
 fn proxy_dialog_detail() -> String {
-    let mut detail = "SOCKS5 or HTTP proxy URL, for example socks5://127.0.0.1:9050 or \
-                      http://127.0.0.1:3128. Leave empty to connect directly."
+    let mut detail = "SOCKS5 或 HTTP 代理地址，例如 socks5://127.0.0.1:9050 或 http://127.0.0.1:3128。留空表示直接连接。"
         .to_owned();
     if crate::config::proxy_env_override().is_some() {
-        detail.push_str(
-            " TERMGRAM_PROXY overrides this setting and never falls back to a direct connection.",
-        );
+        detail.push_str(" TERMGRAM_PROXY 会覆盖这里的设置，并且不会回退到直连。");
     }
     detail
 }
@@ -1243,7 +1283,7 @@ fn notice_lines(message: &str, width: u16, height: u16) -> Vec<Line<'static>> {
     if lines.len() > usize::from(height) {
         lines.truncate(usize::from(height));
         if let Some(last) = lines.last_mut() {
-            *last = truncate_cells("… Resize terminal for more", usize::from(width));
+            *last = truncate_cells("… 请放大终端查看完整内容", usize::from(width));
         }
     }
     lines.into_iter().map(Line::from).collect()
@@ -1275,7 +1315,7 @@ fn render_centered_notice(frame: &mut Frame<'_>, area: Rect, lines: Vec<Line<'_>
     if wrapped.len() > usize::from(area.height) {
         wrapped.truncate(usize::from(area.height));
         if let Some(last) = wrapped.last_mut() {
-            *last = Line::from("… Resize terminal for more");
+            *last = Line::from("… 请放大终端查看完整内容");
         }
     }
     let height = clamp_u16(wrapped.len());
@@ -1467,7 +1507,10 @@ mod tests {
     use ratatui::{Terminal, backend::TestBackend};
     use unicode_width::UnicodeWidthStr;
 
-    use super::{editor_lines, input_cursor, qr_pair_symbol, render, truncate_cells, wrap_cells};
+    use super::{
+        buffer_text, cells_text, editor_lines, input_cursor, qr_pair_symbol, render,
+        truncate_cells, wrap_cells,
+    };
     use crate::{
         app::{AppState, Focus, Mode, Screen},
         config::{DownloadBehavior, ReleaseChannel, Settings},
@@ -1551,11 +1594,7 @@ mod tests {
             let mut terminal = Terminal::new(TestBackend::new(width, 32)).unwrap();
             terminal.draw(|frame| render(frame, &mut app)).unwrap();
             let buffer = terminal.backend().buffer();
-            let text: String = buffer
-                .content()
-                .iter()
-                .map(ratatui::buffer::Cell::symbol)
-                .collect();
+            let text = buffer_text(buffer);
             assert!(!text.contains("SECRET") && !text.contains("secret.example"));
             assert!(!text.contains("quote-three"));
             assert!(text.contains("│   let answer = 42;  "));
@@ -1626,17 +1665,15 @@ mod tests {
             messages,
         });
         let text = render_text_mut(&mut app, 80, 24);
-        assert!(text.contains("Unread messages"));
+        assert!(text.contains("未读消息"));
         assert_eq!(app.unread_separator(), Some(11));
         app.sidebar_hidden = true;
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         terminal.draw(|frame| render(frame, &mut app)).unwrap();
         let separator = (0..24)
             .find(|&y| {
-                (0..80)
-                    .map(|x| terminal.backend().buffer()[(x, y)].symbol())
-                    .collect::<String>()
-                    .contains("Unread messages")
+                cells_text((0..80).map(|x| &terminal.backend().buffer()[(x, y)]))
+                    .contains("未读消息")
             })
             .unwrap();
         let click = |row| MouseEvent {
@@ -1986,13 +2023,10 @@ mod tests {
         app.metrics.dc_id = Some(4);
         let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
         terminal.draw(|frame| render(frame, &mut app)).unwrap();
-        let last_row = terminal.backend().buffer().content()[2300..]
-            .iter()
-            .map(ratatui::buffer::Cell::symbol)
-            .collect::<String>();
-        assert!(last_row.starts_with(" CHATS "));
+        let last_row = cells_text(terminal.backend().buffer().content()[2300..].iter());
+        assert!(last_row.starts_with(" 聊天 "));
         assert!(last_row.contains("1 · Me"));
-        assert!(last_row.find("DC 4").unwrap() < last_row.find("online").unwrap());
+        assert!(last_row.find("DC 4").unwrap() < last_row.find("在线").unwrap());
         app.keymap = crate::keymap::Keymap::default();
         app.focus = Focus::Conversation;
         app.selected_message = Some(11);
@@ -2005,8 +2039,8 @@ mod tests {
             fallback_emoji: None,
         });
         let narrow = render_text(&app, 40, 10);
-        assert!(narrow.contains("SELECT"));
-        assert!(narrow.contains("o preview"));
+        assert!(narrow.contains("选择"));
+        assert!(narrow.contains("o 预览"));
         assert!(
             narrow.contains("O Finder")
                 || narrow.contains("O Explorer")
@@ -2015,7 +2049,7 @@ mod tests {
         app.keymap.statusline.enabled = false;
         app.status_message = Some("Failed to send".to_owned());
         let hidden = render_text(&app, 40, 10);
-        assert!(!hidden.contains("SELECT"));
+        assert!(!hidden.contains("选择"));
         assert!(hidden.contains("Failed to send"));
     }
 
@@ -2026,10 +2060,10 @@ mod tests {
         app.message_pins.chat = Some(7);
         app.message_pins.page.messages = app.active_messages().to_vec();
         let rendered = render_text(&app, 40, 10);
-        assert!(rendered.contains("Pinned messages"));
-        assert!(rendered.contains("<Enter> open"));
-        assert!(rendered.contains("<Esc> close"));
-        assert!(rendered.contains("<C-n> next"));
+        assert!(rendered.contains("置顶消息"));
+        assert!(rendered.contains("<Enter> 打开"));
+        assert!(rendered.contains("<Esc> 关闭"));
+        assert!(rendered.contains("<C-n> 下一页"));
     }
 
     #[test]
@@ -2051,7 +2085,7 @@ mod tests {
         });
         assert!(!app.keymap.nerd_font);
         let plain = render_text(&app, 100, 24);
-        assert!(plain.contains("Archive"));
+        assert!(plain.contains("归档"));
         assert!(plain.contains("notes.txt"));
         assert!(
             !plain
@@ -2064,10 +2098,10 @@ mod tests {
             assert!(icons.contains(glyph));
         }
         // TestBackend retains the blank continuation cell of each wide glyph.
-        assert!(icons.contains("Alice 東 京"));
+        assert!(icons.contains("Alice 東京"));
         assert!(icons.contains("notes.txt"));
-        assert!(icons.contains("P pins"));
-        assert!(render_text(&app, 40, 10).contains("Archive"));
+        assert!(icons.contains("P 置顶"));
+        assert!(render_text(&app, 40, 10).contains("归档"));
         app.keymap = crate::keymap::Keymap::parse("return { nerd_font = false }").unwrap();
         assert_eq!(render_text(&app, 100, 24), plain);
         assert!(crate::keymap::Keymap::parse("return { nerd_font = 'yes' }").is_err());
@@ -2128,13 +2162,9 @@ mod tests {
         terminal
             .draw(|frame| render(frame, app))
             .expect("render succeeds");
-        terminal
-            .backend()
-            .buffer()
-            .content()
-            .iter()
-            .map(ratatui::buffer::Cell::symbol)
-            .collect()
+        // Skip the placeholder cells that follow a double-width glyph so
+        // assertions can look for contiguous Chinese text.
+        super::buffer_text(terminal.backend().buffer())
     }
 
     #[test]
@@ -2181,7 +2211,7 @@ mod tests {
         app.status_message = Some("Cannot load image. ".repeat(20));
         for (width, height) in [(100, 24), (40, 10)] {
             let output = render_text_mut(&mut app, width, height);
-            assert!(output.contains("<Esc> close"));
+            assert!(output.contains("<Esc> 关闭"));
             assert!(output.contains("Cannot load image"));
             assert_eq!(app.media_slots.len(), 1);
             let slot = &app.media_slots[0];
@@ -2197,11 +2227,11 @@ mod tests {
         app.mode = Mode::Compose;
         app.keymap = crate::keymap::Keymap::parse("return { keymap={{context='compose',on={'<Enter>'},run='newline'}, {context='compose',on={'<C-s>'},run='send'}} }").unwrap();
         let text = render_text(&app, 100, 24);
-        assert!(text.contains("<C-s> to send"));
-        assert!(!text.contains("Enter send"));
+        assert!(text.contains("<C-s> 发送"));
+        assert!(!text.contains("Enter 发送"));
         app.mode = Mode::Navigate;
         app.focus = Focus::Chats;
-        assert!(render_text(&app, 100, 24).contains("i to compose"));
+        assert!(render_text(&app, 100, 24).contains("i 写消息"));
     }
 
     #[test]
@@ -2210,8 +2240,8 @@ mod tests {
         app.mode = Mode::Search;
         app.search.editing = true;
         let output = render_text(&app, 40, 14);
-        assert!(output.contains("<Enter> search"));
-        assert!(output.contains("<Esc> close"));
+        assert!(output.contains("<Enter> 搜索"));
+        assert!(output.contains("<Esc> 关闭"));
     }
 
     #[test]
@@ -2233,16 +2263,16 @@ mod tests {
                     output.contains("AUTH_RESTART"),
                     "{width}x{height}: {output}"
                 );
-                assert!(output.contains("<C-c> quit"), "{output}");
-                assert!(output.contains("<Enter> to continue"));
+                assert!(output.contains("<C-c> 退出"), "{output}");
+                assert!(output.contains("<Enter> 继续"));
             }
             app.status_message = Some(format!("{} END_OF_ERROR", "连接失败 retry ".repeat(30)));
             let output = render_text(&app, 72, 40);
             assert!(output.contains("END_OF_ERROR"));
-            assert!(output.contains("<C-c> quit"), "{output}");
+            assert!(output.contains("<C-c> 退出"), "{output}");
             let small = render_text(&app, 40, 10);
-            assert!(small.contains("Resize terminal for more"));
-            assert!(small.contains("<C-c> quit"));
+            assert!(small.contains("请放大终端查看完整内容"));
+            assert!(small.contains("<C-c> 退出"));
         }
     }
 
@@ -2258,7 +2288,7 @@ mod tests {
                 assert!(output.contains("END_OF_ERROR"), "{width}: {output}");
             }
             app.status_message = Some("failed ".repeat(200));
-            assert!(render_text(&app, 40, 10).contains("Resize terminal for more"));
+            assert!(render_text(&app, 40, 10).contains("请放大终端查看完整内容"));
         }
     }
 
@@ -2268,9 +2298,9 @@ mod tests {
         app.screen = Screen::Fatal(format!("{} END_OF_ERROR", "request failed ".repeat(30)));
         let output = render_text(&app, 40, 24);
         assert!(output.contains("END_OF_ERROR"));
-        assert!(output.contains("<C-c> quit"));
-        assert!(output.contains("p proxy"));
-        assert!(render_text(&app, 40, 10).contains("Resize terminal for more"));
+        assert!(output.contains("<C-c> 退出"));
+        assert!(output.contains("p 代理"));
+        assert!(render_text(&app, 40, 10).contains("请放大终端查看完整内容"));
     }
 
     #[test]
@@ -2343,8 +2373,8 @@ mod tests {
         app.handle_action(KeyAction::Character('R'));
 
         let output = render_text(&app, 100, 24);
-        assert!(output.contains("Reply to #11 Alice"));
-        assert_eq!(output.matches("Reply to #11 Alice").count(), 1);
+        assert!(output.contains("回复 #11 Alice"));
+        assert_eq!(output.matches("回复 #11 Alice").count(), 1);
     }
 
     #[test]
@@ -2355,7 +2385,7 @@ mod tests {
         assert!(output.contains("Termgram"));
         assert!(output.contains("Alice"));
         assert!(output.contains("hello from the terminal"));
-        assert!(output.contains("i to compose"));
+        assert!(output.contains("i 写消息"));
     }
 
     #[test]
@@ -2364,11 +2394,11 @@ mod tests {
         app.mode = Mode::Settings;
         let output = render_text(&app, 100, 30);
 
-        assert!(output.contains("Termgram settings"));
-        assert!(output.contains("Automatic update checks"));
-        assert!(output.contains("Stable"));
-        assert!(output.contains("Reveal on activation"));
-        assert!(output.contains("Activate a downloaded file to reveal it"));
+        assert!(output.contains("设置"));
+        assert!(output.contains("自动检查更新"));
+        assert!(output.contains("稳定版"));
+        assert!(output.contains("下载后在访达中显示"));
+        assert!(output.contains("消息编号"));
     }
 
     #[test]
@@ -2387,10 +2417,10 @@ mod tests {
         app.mode = Mode::Settings;
         let output = render_text(&app, 100, 30);
 
-        assert!(output.contains("Off"));
-        assert!(output.contains("Prerelease"));
-        assert!(output.contains("Keep in cache"));
-        assert!(output.contains("Keep downloads for reuse"));
+        assert!(output.contains("自动检查更新"));
+        assert!(output.contains("预发布版"));
+        assert!(output.contains("只保留缓存"));
+        assert!(output.contains("消息编号"));
     }
 
     #[test]
@@ -2403,13 +2433,13 @@ mod tests {
         app.handle_action(KeyAction::Character('a'));
         let output = render_text(&app, 100, 30);
 
-        assert!(output.contains("Telegram accounts"));
-        assert!(output.contains("Only the selected account stays connected"));
-        assert!(output.contains("Account 1"));
-        assert!(output.contains("Account 2  ·  Me  (active)"));
-        assert!(output.contains("Account 3"));
-        assert!(output.contains("+ Add account"));
-        assert!(output.contains("<Enter> switch"));
+        assert!(output.contains("Telegram 账号"));
+        assert!(output.contains("同一时间只连接当前选中的账号。"));
+        assert!(output.contains("账号 1"));
+        assert!(output.contains("账号 2  ·  Me  （当前）"));
+        assert!(output.contains("账号 3"));
+        assert!(output.contains("+ 添加账号"));
+        assert!(output.contains("<Enter> 切换"));
     }
 
     #[test]
@@ -2449,7 +2479,7 @@ mod tests {
         let mut app = populated_app();
         app.set_available_update("0.1.9");
         let hint = render_text(&app, 100, 30);
-        assert!(hint.contains("Update 0.1.9 available · run tg update"));
+        assert!(hint.contains("发现新版本 0.1.9（本分支请勿更新）"));
 
         app.status_message = Some("Message failed".to_owned());
         let status = render_text(&app, 100, 30);
@@ -2573,7 +2603,7 @@ mod tests {
             buttons: Vec::new(),
         });
         let output = render_text_mut(&mut app, 120, 36);
-        assert!(output.contains("[photo] image.jpg"));
+        assert!(output.contains("[图片] image.jpg"));
         assert!(app.media_slots.is_empty());
         assert!(app.request_visible_media().is_empty());
     }
@@ -2602,7 +2632,7 @@ mod tests {
         let output = render_text_mut(&mut app, 120, 36);
         assert!(output.contains("↗ Project site → https://example.com/docs"));
         assert!(output.contains("● [ Confirm ]"));
-        assert!(output.contains("× [ Pay ] · graphical client required"));
+        assert!(output.contains("× [ Pay ] · 需要图形客户端"));
         assert!(app.message_hit_region_count() >= 2);
     }
 
@@ -2614,7 +2644,7 @@ mod tests {
         });
 
         let output = render_text(&app, 72, 20);
-        assert!(output.contains("<Esc> starts over"));
+        assert!(output.contains("<Esc> 重新开始"));
     }
 
     #[test]
@@ -2625,8 +2655,8 @@ mod tests {
         app.handle_action(KeyAction::Character('1'));
         app.handle_action(KeyAction::Enter);
         let phone = render_text(&app, 72, 20);
-        assert!(phone.contains("Requesting a login code…"));
-        assert!(phone.contains("Submitted"));
+        assert!(phone.contains("正在请求登录验证码…"));
+        assert!(phone.contains("已提交"));
 
         app.handle_network(crate::event::NetworkEvent::Auth(AuthPrompt::Code {
             phone: "+1".to_owned(),
@@ -2634,8 +2664,8 @@ mod tests {
         app.handle_action(KeyAction::Character('1'));
         app.handle_action(KeyAction::Enter);
         let code = render_text(&app, 72, 20);
-        assert!(code.contains("Checking login code…"));
-        assert!(code.contains("Submitted"));
+        assert!(code.contains("正在验证登录码…"));
+        assert!(code.contains("已提交"));
 
         app.handle_network(crate::event::NetworkEvent::Auth(AuthPrompt::Password {
             hint: None,
@@ -2645,8 +2675,8 @@ mod tests {
         }
         app.handle_action(KeyAction::Enter);
         let password = render_text(&app, 72, 20);
-        assert!(password.contains("Checking 2FA password…"));
-        assert!(password.contains("Submitted"));
+        assert!(password.contains("正在验证两步验证密码…"));
+        assert!(password.contains("已提交"));
         assert!(!password.contains("hunter2"));
     }
 
@@ -2661,9 +2691,9 @@ mod tests {
         }));
 
         let output = render_text(&app, 80, 24);
-        assert!(output.contains("Devices→Link Desktop"));
-        assert!(output.contains("<Tab> full"));
-        assert!(output.contains("<Esc> phone"));
+        assert!(output.contains("连接桌面设备"));
+        assert!(output.contains("<Tab> 整格"));
+        assert!(output.contains("<Esc> 手机号"));
         assert!(output.contains('▀'));
         assert!(!output.contains(secret_url));
         assert_eq!(qr_pair_symbol(QrColor::Dark, QrColor::Dark), "█");
@@ -2672,14 +2702,14 @@ mod tests {
         assert_eq!(qr_pair_symbol(QrColor::Light, QrColor::Light), " ");
 
         let small = render_text(&app, 40, 10);
-        assert!(small.contains("Compact QR needs at least"));
+        assert!(small.contains("当前为紧凑二维码"));
         assert!(!small.contains(secret_url));
 
         assert!(app.handle_action(KeyAction::Tab).is_empty());
         let too_short = render_text(&app, 80, 24);
-        assert!(too_short.contains("Full-cell QR needs at least"));
+        assert!(too_short.contains("当前为整格二维码"));
         assert!(too_short.contains("Tab"));
-        assert!(too_short.contains("compact mode"));
+        assert!(too_short.contains("紧凑模式"));
 
         let backend = TestBackend::new(100, 50);
         let mut terminal = Terminal::new(backend).expect("test terminal");
@@ -2687,12 +2717,8 @@ mod tests {
             .draw(|frame| render(frame, &mut app))
             .expect("render succeeds");
         let buffer = terminal.backend().buffer();
-        let compatible_text: String = buffer
-            .content()
-            .iter()
-            .map(ratatui::buffer::Cell::symbol)
-            .collect();
-        assert!(compatible_text.contains("<Tab> compact"));
+        let compatible_text = buffer_text(buffer);
+        assert!(compatible_text.contains("<Tab> 紧凑"));
         assert!(!compatible_text.contains('▀'));
         assert!(!compatible_text.contains(secret_url));
         assert!(
@@ -2720,7 +2746,7 @@ mod tests {
         let conversation = render_text(&app, 70, 24);
         assert!(conversation.contains("Alice"));
         assert!(conversation.contains("hello from the terminal"));
-        assert!(conversation.contains("<Esc> chats"));
+        assert!(conversation.contains("<Esc> 聊天"));
     }
 
     #[test]
@@ -2839,7 +2865,7 @@ mod tests {
         let after = render_text_mut(&mut app, 70, 24);
         assert!(after.contains(&format!("message-{anchor:02}")));
         assert!(!after.contains("new-three"));
-        assert!(after.contains("1 new"));
+        assert!(after.contains("1 条新消息"));
         assert_eq!(app.message_scroll, 9); // Header and three body lines, no separator.
         assert_eq!(app.new_messages_to_anchor, 0);
 
@@ -2951,9 +2977,9 @@ mod tests {
         app.handle_action(KeyAction::Character('p'));
 
         let output = render_text(&app, 80, 24);
-        assert!(output.contains("SOCKS5 or HTTP proxy URL"), "{output}");
-        assert!(output.contains("Leave empty"), "{output}");
-        assert!(output.contains("Sign in"), "{output}");
+        assert!(output.contains("SOCKS5 或 HTTP 代理地址"), "{output}");
+        assert!(output.contains("留空表示直接连接"), "{output}");
+        assert!(output.contains("登录"), "{output}");
 
         app.status_message = Some("Invalid proxy: the scheme must be socks5 or http".to_owned());
         let output = render_text(&app, 80, 24);
@@ -2961,8 +2987,8 @@ mod tests {
 
         app.handle_action(KeyAction::Escape);
         let output = render_text(&app, 80, 24);
-        assert!(!output.contains("Leave empty"), "{output}");
-        assert!(output.contains("p proxy"), "{output}");
+        assert!(!output.contains("留空表示直接连接"), "{output}");
+        assert!(output.contains("p 代理"), "{output}");
     }
 
     #[test]

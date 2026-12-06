@@ -141,16 +141,16 @@ impl Filters {
         let mut labels = Vec::new();
         if let Some(sender) = &self.sender {
             labels.push(match sender {
-                Sender::Me => "from me".to_owned(),
-                Sender::Username(name) => format!("from @{name}"),
-                Sender::Id(id) => format!("from {id}"),
+                Sender::Me => "我发的".to_owned(),
+                Sender::Username(name) => format!("来自 @{name}"),
+                Sender::Id(id) => format!("来自 {id}"),
             });
         }
         if let Some(date) = self.after {
-            labels.push(format!("after {date} UTC"));
+            labels.push(format!("晚于 {date}（UTC）"));
         }
         if let Some(date) = self.before {
-            labels.push(format!("before {date} UTC"));
+            labels.push(format!("早于 {date}（UTC）"));
         }
         if self.media != Media::All
             && let Some(value) = self.media.to_possible_value()
@@ -171,7 +171,7 @@ mod tests {
         assert_eq!(text, "release notes 中文");
         assert_eq!(filters.sender, Some(Sender::Username("ada".to_owned())));
         assert_eq!(filters.media, Media::File);
-        assert!(filters.label().contains("after 2026-09-01 UTC"));
+        assert!(filters.label().contains("晚于 2026-09-01"));
         assert_eq!(parse("-- --from literal").unwrap().0, "--from literal");
         assert_eq!(
             parse("--from -1001234567890").unwrap().1.sender,

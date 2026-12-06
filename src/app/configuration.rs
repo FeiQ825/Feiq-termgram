@@ -60,6 +60,6 @@ impl App {
         self.configuration.loading = false;
         self.configuration.requested = false;
         self.configuration.error = Some(error.clone());
-        self.status_message = Some(format!("Configuration unchanged: {error}"));
+        self.status_message = Some(format!("配置未改变：{error}"));
     }
 }

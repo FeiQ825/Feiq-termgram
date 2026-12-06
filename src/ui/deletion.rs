@@ -15,7 +15,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     );
     frame.render_widget(Clear, popup);
     let block = pane_block(
-        format!(" Delete #{} · {} ", prompt.message, prompt.title),
+        format!(" 删除 #{} · {} ", prompt.message, prompt.title),
         true,
     );
     let inner = block.inner(popup);
@@ -27,7 +27,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     ])
     .split(inner);
     let preview = prompt.plan.as_ref().map_or_else(
-        || "Loading message and available scopes…".to_owned(),
+        || "正在加载消息和可选范围…".to_owned(),
         |plan| {
             let message = &plan.message;
             let body = message.preview_text();
@@ -45,7 +45,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
             .style(Style::default().fg(MUTED)),
         rows[0],
     );
-    let mut options = vec![ListItem::new("Cancel")];
+    let mut options = vec![ListItem::new("取消")];
     if let Some(plan) = &prompt.plan {
         options.extend(
             plan.scopes
@@ -65,9 +65,9 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         .error
         .as_deref()
         .unwrap_or(if app.deletion_pending() {
-            "Waiting for Telegram…"
+            "等待 Telegram 响应…"
         } else {
-            "Deletion cannot be undone. Choose the scope before confirming."
+            "删除后无法撤销。确认前请选择范围。"
         });
     frame.render_widget(
         Paragraph::new(vec![Line::from(Span::styled(

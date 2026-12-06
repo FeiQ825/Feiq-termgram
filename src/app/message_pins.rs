@@ -250,7 +250,7 @@ impl App {
             return Vec::new();
         };
         let Some(message) = message.filter(|message| message.id > 0) else {
-            self.status_message = Some("Select a sent message first".to_owned());
+            self.status_message = Some("请先选择一条已发送的消息".to_owned());
             return Vec::new();
         };
         let private = self
@@ -266,27 +266,27 @@ impl App {
             .is_some_and(|head| head.id > message.id);
         let (title, options) = if all {
             (
-                "Unpin all messages?",
-                vec![("Unpin all messages".to_owned(), MessageAction::UnpinAll)],
+                "取消全部置顶？",
+                vec![("取消全部置顶".to_owned(), MessageAction::UnpinAll)],
             )
         } else if message.pinned {
             (
-                "Unpin this message?",
-                vec![("Unpin message".to_owned(), MessageAction::Unpin)],
+                "取消置顶这条消息？",
+                vec![("取消置顶".to_owned(), MessageAction::Unpin)],
             )
         } else if private && !own {
             (
-                "Pin this message?",
+                "置顶这条消息？",
                 vec![
                     (
-                        "Pin only for me".to_owned(),
+                        "只为我置顶".to_owned(),
                         MessageAction::Pin {
                             notify: false,
                             only_self: true,
                         },
                     ),
                     (
-                        "Pin for both participants".to_owned(),
+                        "为双方置顶".to_owned(),
                         MessageAction::Pin {
                             notify: false,
                             only_self: false,
@@ -296,17 +296,17 @@ impl App {
             )
         } else if !private && !old {
             (
-                "Pin this message?",
+                "置顶这条消息？",
                 vec![
                     (
-                        "Pin and notify members".to_owned(),
+                        "置顶并通知成员".to_owned(),
                         MessageAction::Pin {
                             notify: true,
                             only_self: false,
                         },
                     ),
                     (
-                        "Pin silently".to_owned(),
+                        "静默置顶".to_owned(),
                         MessageAction::Pin {
                             notify: false,
                             only_self: false,
@@ -317,12 +317,12 @@ impl App {
         } else {
             (
                 if old {
-                    "Pin this older message?"
+                    "置顶这条较早的消息？"
                 } else {
-                    "Pin this message?"
+                    "置顶这条消息？"
                 },
                 vec![(
-                    "Pin message".to_owned(),
+                    "置顶消息".to_owned(),
                     MessageAction::Pin {
                         notify: false,
                         only_self: false,
@@ -537,7 +537,7 @@ impl App {
                 .cloned(),
         );
         if !messages.iter().any(|message| message.id == message_id) {
-            self.fail_pinned_messages(chat_id, request_id, "Pinned message was deleted");
+            self.fail_pinned_messages(chat_id, request_id, "置顶消息已删除");
             return;
         }
         self.message_pins.opening = None;
@@ -558,7 +558,7 @@ impl App {
         self.select_message_id(message_id, true);
         self.message_scroll = self.message_scroll.max(1);
         self.status_message = Some(format!(
-            "Pinned message · {} latest · {} pins",
+            "置顶消息 · {} 最新 · {} 置顶",
             self.keymap
                 .hint(crate::keymap::Context::Conversation, "latest"),
             self.keymap

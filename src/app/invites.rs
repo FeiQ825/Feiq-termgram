@@ -21,11 +21,11 @@ pub struct State {
 impl App {
     pub(super) fn begin_invite(&mut self, hash: String) -> Vec<TelegramCommand> {
         if self.screen != Screen::Main || self.connection != ConnectionStatus::Online {
-            self.status_message = Some("Connect to Telegram to preview this invite".to_owned());
+            self.status_message = Some("请先连接 Telegram 再预览邀请".to_owned());
             return Vec::new();
         }
         if self.invites.pending.is_some_and(|(_, joining)| joining) {
-            self.status_message = Some("A join request is still running".to_owned());
+            self.status_message = Some("上一次加入请求还在进行中".to_owned());
             return Vec::new();
         }
         let request_id = self.invites.next_request + 1;
@@ -52,11 +52,11 @@ impl App {
             .as_ref()
             .filter(|p| p.blocked.is_none())?;
         Some(if preview.joined.is_some() {
-            "Open chat"
+            "打开聊天"
         } else if preview.request_needed {
-            "Request to join"
+            "申请加入"
         } else {
-            "Join group"
+            "加入群组"
         })
     }
 
@@ -84,7 +84,7 @@ impl App {
                     return Some(self.open_resolved_link(chat, None));
                 }
                 if self.connection != ConnectionStatus::Online {
-                    self.invites.error = Some("Connect to Telegram before joining".to_owned());
+                    self.invites.error = Some("请先连接 Telegram 再加入".to_owned());
                     return Some(Vec::new());
                 }
                 self.invites.next_request += 1;
@@ -110,7 +110,7 @@ impl App {
         self.mode = Mode::Navigate;
         self.force_redraw = true;
         if self.invites.pending.is_some_and(|(_, joining)| joining) {
-            self.status_message = Some("Join request continues in the background".to_owned());
+            self.status_message = Some("加入请求正在后台继续".to_owned());
         } else {
             self.invites = State {
                 next_request: self.invites.next_request,
@@ -149,15 +149,10 @@ impl App {
                             self.close_invite();
                             return self.open_resolved_link(chat, None);
                         }
-                        "Joined group; open it from your chats".to_owned()
+                        "已加入群组；在聊天列表里打开它".to_owned()
                     }
-                    Ok(Outcome::Requested) => {
-                        "Join request submitted; waiting for an administrator".to_owned()
-                    }
-                    Ok(Outcome::Verification) => {
-                        "Complete the required verification in the official Telegram client"
-                            .to_owned()
-                    }
+                    Ok(Outcome::Requested) => "已提交加入请求，等待管理员处理".to_owned(),
+                    Ok(Outcome::Verification) => "请在官方 Telegram 客户端完成所需验证".to_owned(),
                     Err(error) => sanitize_terminal_line(&error),
                 };
                 self.invites.error = Some(notice.clone());

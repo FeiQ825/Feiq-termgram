@@ -120,12 +120,12 @@ impl State {
     #[must_use]
     pub fn section_title(&self, index: usize) -> String {
         match index {
-            0 => "Recent".to_owned(),
-            1 => "Favorites".to_owned(),
+            0 => "最近".to_owned(),
+            1 => "收藏".to_owned(),
             _ => self
                 .sets
                 .get(index.saturating_sub(2))
-                .map_or_else(|| "Stickers".to_owned(), |set| set.title.clone()),
+                .map_or_else(|| "贴纸".to_owned(), |set| set.title.clone()),
         }
     }
 
@@ -390,7 +390,7 @@ impl App {
             id: local_id,
             chat_id,
             sender_username: None,
-            sender: "You".to_owned(),
+            sender: "我".to_owned(),
             reply_to: reply_to.clone(),
             text: String::new(),
             timestamp: Utc::now(),
@@ -488,10 +488,8 @@ impl App {
                         self.selected_message = Some(*local_id);
                         self.selected_action = 0;
                     }
-                    self.status_message = Some(format!(
-                        "Sticker not sent: {}",
-                        sanitize_terminal_line(error)
-                    ));
+                    self.status_message =
+                        Some(format!("贴纸未发送：{}", sanitize_terminal_line(error)));
                 }
                 Some(Vec::new())
             }

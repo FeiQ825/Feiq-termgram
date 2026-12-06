@@ -42,7 +42,7 @@ impl Panel {
             {
                 self.choices.push(Choice {
                     emoji,
-                    title: "Selected · remove only".to_owned(),
+                    title: "已选中 · 只会移除".to_owned(),
                 });
             }
         }
@@ -72,7 +72,7 @@ impl App {
             .as_ref()
             .is_some_and(|panel| panel.sending.is_some())
         {
-            self.status_message = Some("Wait for the pending reaction to finish".to_owned());
+            self.status_message = Some("请等待上一次回应完成".to_owned());
             return Vec::new();
         }
         let Some(message) = self.inspected_message().filter(|message| message.id > 0) else {
@@ -83,7 +83,7 @@ impl App {
             message: message.id,
             title: self
                 .active_chat()
-                .map_or_else(|| "Reactions".to_owned(), |chat| chat.title.clone()),
+                .map_or_else(|| "回应".to_owned(), |chat| chat.title.clone()),
             review: None,
             choices: Vec::new(),
             selected: 0,
@@ -108,7 +108,7 @@ impl App {
         }
         panel.ready = false;
         if self.connection != ConnectionStatus::Online {
-            panel.error = Some("Connect to Telegram to choose reactions".to_owned());
+            panel.error = Some("请先连接 Telegram 再选择回应".to_owned());
             return Vec::new();
         }
         panel.loading = Some(request_id);
@@ -185,7 +185,7 @@ impl App {
             return Vec::new();
         }
         if self.connection != ConnectionStatus::Online {
-            panel.error = Some("Connect to Telegram before changing reactions".to_owned());
+            panel.error = Some("请先连接 Telegram 再修改回应".to_owned());
             return Vec::new();
         }
         let Some(review) = &panel.review else {
@@ -302,7 +302,7 @@ impl App {
                         return Some(self.load_reactions());
                     } else {
                         self.reactions.panel = None;
-                        self.status_message = Some("Reactions saved".to_owned());
+                        self.status_message = Some("回应已保存".to_owned());
                     }
                 }
                 return Some(Vec::new());
@@ -326,7 +326,7 @@ impl App {
                 {
                     panel.ready = false;
                     panel.loading = None;
-                    panel.error = Some("This message was deleted".to_owned());
+                    panel.error = Some("这条消息已删除".to_owned());
                 }
             }
             NetworkEvent::CacheInvalidated { chat_id } => {
@@ -335,7 +335,7 @@ impl App {
                 {
                     panel.ready = false;
                     panel.loading = None;
-                    panel.error = Some("History changed; reopen reactions".to_owned());
+                    panel.error = Some("历史记录已变化；请重新打开回应".to_owned());
                 }
             }
             _ => {}

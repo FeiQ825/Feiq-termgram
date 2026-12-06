@@ -16,7 +16,7 @@ impl App {
                     .as_ref()
                     .is_some_and(crate::model::Attachment::supports_preview)
         }) else {
-            self.status_message = Some("Select an image or sticker to preview".to_owned());
+            self.status_message = Some("请选择图片或贴纸来预览".to_owned());
             return Vec::new();
         };
         self.activate_attachment(message.chat_id, message.id, &message)
@@ -32,14 +32,14 @@ impl App {
             .downloading_attachments
             .contains_key(&(chat_id, message_id))
         {
-            self.status_message = Some("Attachment is downloading…".to_owned());
+            self.status_message = Some("附件正在下载…".to_owned());
             return Vec::new();
         }
         let request_id = self.next_download_request_id;
         self.next_download_request_id = request_id.wrapping_add(1).max(1);
         self.downloading_attachments
             .insert((chat_id, message_id), request_id);
-        self.status_message = Some("Downloading attachment…".to_owned());
+        self.status_message = Some("正在下载附件…".to_owned());
         vec![TelegramCommand::DownloadAttachment {
             chat_id,
             message_id,
@@ -57,8 +57,7 @@ impl App {
         let Some(message) =
             message.filter(|message| message.id > 0 && message.attachment.is_some())
         else {
-            self.status_message =
-                Some("Select a downloaded or downloadable attachment first".to_owned());
+            self.status_message = Some("请先选择一个可下载或已下载的附件".to_owned());
             return Vec::new();
         };
         let key = (message.chat_id, message.id);
@@ -88,11 +87,11 @@ impl App {
     pub(super) fn reveal_download(&mut self, path: &Path) {
         self.status_message = Some(match reveal_path(path) {
             Ok(()) => format!(
-                "Revealed {}",
+                "已显示 {}",
                 sanitize_terminal_line(&path.display().to_string())
             ),
             Err(error) => format!(
-                "Could not reveal attachment: {}",
+                "无法显示附件：{}",
                 sanitize_terminal_line(&error.to_string())
             ),
         });

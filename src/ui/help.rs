@@ -17,7 +17,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(ACCENT))
-        .title(" Shortcuts ");
+        .title(" 快捷键 ");
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     let areas = Layout::vertical([
@@ -48,16 +48,16 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let filtered = app.help.matcher.is_some();
     frame.render_widget(
         Paragraph::new(if filtered {
-            format!("{count} matching entries")
+            format!("{count} 条匹配")
         } else {
-            "Search keys, descriptions, contexts and commands".to_owned()
+            "搜索按键、说明、上下文和命令".to_owned()
         })
         .style(Style::default().fg(MUTED)),
         areas[1],
     );
     if lines.is_empty() {
         lines.push(Line::styled(
-            "No matching shortcuts or commands",
+            "没有匹配的快捷键或命令",
             Style::default().fg(MUTED),
         ));
     }
@@ -72,7 +72,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     render_query(frame, areas[0], app);
     let hint = if app.help.editing {
         format!(
-            "{} keep filter · {} clear · {}/{} scroll",
+            "{} 保留筛选 · {} 清除 · {}/{} 滚动",
             app.keymap.hint(Context::Input, "open"),
             app.keymap.hint(Context::Input, "cancel"),
             app.keymap.hint(Context::Input, "up"),
@@ -80,12 +80,12 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         )
     } else {
         format!(
-            "{} search · {}/{} scroll · {} {}",
+            "{} 搜索 · {}/{} 滚动 · {} {}",
             app.keymap.hint(Context::Help, "filter"),
             app.keymap.hint(Context::Help, "up"),
             app.keymap.hint(Context::Help, "down"),
             app.keymap.hint(Context::Help, "cancel"),
-            if filtered { "clear" } else { "close" }
+            if filtered { "清除" } else { "关闭" }
         )
     };
     frame.render_widget(
@@ -97,10 +97,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
 fn render_query(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let query = &app.help.query;
     let text = if query.is_empty() && !app.help.editing {
-        format!(
-            "{} Search shortcuts…",
-            app.keymap.hint(Context::Help, "filter")
-        )
+        format!("{} 搜索快捷键…", app.keymap.hint(Context::Help, "filter"))
     } else {
         format!("/ {}", query.value())
     };

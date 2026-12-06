@@ -13,7 +13,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         area.height.saturating_sub(3).min(12),
     );
     frame.render_widget(Clear, popup);
-    let block = pane_block(" Forward message ".to_owned(), true);
+    let block = pane_block(" 转发消息 ".to_owned(), true);
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     let target = format!(
@@ -34,7 +34,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     .split(inner);
     render_notice(frame, rows[0], &target, ratatui::style::Color::Reset);
     let preview = review.plan.as_ref().map_or_else(
-        || "Loading original message…".to_owned(),
+        || "正在加载原消息…".to_owned(),
         |plan| {
             let message = &plan.message;
             let body = message.preview_text();
@@ -43,7 +43,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     );
     frame.render_widget(Paragraph::new(preview).wrap(Wrap { trim: false }), rows[1]);
     let notice = review.error.as_deref().unwrap_or(if app.forward_pending() {
-        "Waiting for Telegram…"
+        "等待 Telegram 响应…"
     } else {
         "Forwards with original attribution. Your existing drafts are kept."
     });

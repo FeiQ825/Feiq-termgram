@@ -14,11 +14,11 @@ pub(super) fn render_search(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     );
     frame.render_widget(Clear, popup);
     let source = if app.search.is_mentions() {
-        "Unread mentions"
+        "未读提及"
     } else if app.search.is_cloud() {
-        "Telegram search"
+        "Telegram 云端搜索"
     } else {
-        "Local regex"
+        "本机搜索"
     };
     let block = pane_block(format!(" {source} · {} ", app.search.scope_label), true);
     let inner = block.inner(popup);
@@ -41,9 +41,9 @@ pub(super) fn render_search(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
                 .scroll((0, clamp_u16(scroll)))
                 .block(pane_block(
                     if app.search.is_cloud() {
-                        " Text "
+                        " 关键词 "
                     } else {
-                        " Pattern "
+                        " 正则 "
                     }
                     .to_owned(),
                     app.search.editing,
@@ -78,11 +78,11 @@ pub(super) fn render_search(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         .collect();
     let items = if items.is_empty() && app.search.page.is_some() && !app.search.loading {
         vec![ListItem::new(if app.search.is_mentions() {
-            "No unread mentions"
+            "没有未读提及"
         } else if app.search.is_cloud() {
-            "No Telegram matches"
+            "Telegram 上没有匹配"
         } else {
-            "No matches in the cached range"
+            "缓存范围内没有匹配"
         })]
     } else {
         items
@@ -104,7 +104,7 @@ fn render_hints(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     if app.search.is_mentions() {
         frame.render_widget(
             Paragraph::new(format!(
-                "{} open · {} close\n{} refresh\n{} previous · {} next",
+                "{} 打开 · {} 关闭\n{} 刷新\n{} 上一页 · {} 下一页",
                 hint("open"),
                 hint("cancel"),
                 hint("refresh"),
@@ -118,14 +118,18 @@ fn render_hints(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     }
     frame.render_widget(
         Paragraph::new(format!(
-            "{} {} · {} close\n{} · {} edit\n{} previous · {} next",
+            "{} {} · {} 关闭\n{} · {} 编辑\n{} 上一页 · {} 下一页",
             hint("open"),
-            if app.search.editing { "search" } else { "open" },
+            if app.search.editing {
+                "搜索"
+            } else {
+                "打开"
+            },
             hint("cancel"),
             if app.search.is_cloud() {
-                ":search --cloud to change filters".to_owned()
+                ":search --cloud 可修改搜索条件".to_owned()
             } else {
-                format!("{} scope", hint("search_scope"))
+                format!("{} 搜索范围", hint("search_scope"))
             },
             hint("search_query"),
             hint("search_previous"),
@@ -144,9 +148,9 @@ fn coverage_label(app: &AppState) -> String {
             "{} {}…",
             spinner(app.tick),
             if app.search.is_cloud() {
-                "Loading from Telegram"
+                "正在从 Telegram 加载"
             } else {
-                "Searching cached messages"
+                "正在搜索本机缓存"
             }
         )
     } else if let Some(Results::Local(page)) = &app.search.page {
@@ -158,27 +162,27 @@ fn coverage_label(app: &AppState) -> String {
                 )
         };
         format!(
-            "{} cached messages · {} to {} UTC · page {} · {} hits{}",
+            "已缓存 {} 条消息 · {} 至 {}（UTC）· 第 {} 页 · {} 条结果{}",
             page.cached_messages,
             date(page.oldest),
             date(page.newest),
             app.search.page_number,
             page.messages.len(),
             if page.next.is_some() {
-                " · more available"
+                " · 还有更多"
             } else {
                 ""
             }
         )
     } else if app.search.is_mentions() {
         app.search.page.as_ref().map_or_else(
-            || "Mentions and replies to you; refresh to load from Telegram.".to_owned(),
+            || "这里显示提及和回复；按刷新从 Telegram 加载。".to_owned(),
             |page| {
                 let Results::Cloud(page) = page else {
                     unreachable!("mentions come from Telegram")
                 };
                 format!(
-                    "{} unread at search · page {} · {} shown",
+                    "搜索时有 {} 条未读 · 第 {} 页 · 显示 {} 条",
                     page.total,
                     app.search.page_number,
                     page.messages.len()
@@ -188,18 +192,18 @@ fn coverage_label(app: &AppState) -> String {
     } else if let Source::Cloud { filters, .. } = &app.search.source {
         let coverage = if let Some(Results::Cloud(page)) = &app.search.page {
             format!(
-                "Telegram: {} matches · page {} · {} hits{}",
+                "Telegram：共 {} 条匹配 · 第 {} 页 · {} 条结果{}",
                 page.total,
                 app.search.page_number,
                 page.messages.len(),
                 if page.next.is_some() {
-                    " · more available"
+                    " · 还有更多"
                 } else {
                     ""
                 }
             )
         } else {
-            "Searches this chat on Telegram; text uses Telegram's search syntax.".to_owned()
+            "在 Telegram 云端搜索这个聊天；文字使用 Telegram 的搜索语法。".to_owned()
         };
         let filters = filters.label();
         if filters.is_empty() {
@@ -208,7 +212,7 @@ fn coverage_label(app: &AppState) -> String {
             format!("{coverage}\n{filters}")
         }
     } else {
-        "Searches cached message text only; older uncached history is not included.".to_owned()
+        "只搜索本机已缓存的文字，更早未缓存的历史不在范围内。".to_owned()
     }
 }
 
@@ -217,7 +221,7 @@ fn result_row(message: &crate::model::Message, app: &AppState, width: usize) -> 
         .chats
         .iter()
         .find(|chat| chat.id == message.chat_id)
-        .map_or("Unknown", |chat| chat.title.as_str());
+        .map_or("未知", |chat| chat.title.as_str());
     ListItem::new(truncate_cells(
         &format!(
             "{} · {} · {} · {}",

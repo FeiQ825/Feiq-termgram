@@ -62,7 +62,7 @@ pub(super) fn status(summary: &Summary) -> String {
             .map(|count| u64::from(count.count))
             .sum::<u64>(),
         if summary.as_tags { "tags" } else { "reactions" },
-        if summary.stale { " · refreshing" } else { "" }
+        if summary.stale { " · 刷新中" } else { "" }
     )
 }
 
@@ -77,7 +77,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     );
     frame.render_widget(Clear, popup);
     let block = pane_block(
-        format!(" Reactions · {} · #{} ", panel.title, panel.message),
+        format!(" 回应 · {} · #{} ", panel.title, panel.message),
         true,
     );
     let inner = block.inner(popup);
@@ -161,22 +161,22 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
 fn notice(panel: &crate::app::reactions::Panel) -> String {
     panel.error.clone().unwrap_or_else(|| {
         if panel.loading.is_some() {
-            "Loading available reactions…".to_owned()
+            "正在加载可用回应…".to_owned()
         } else if panel.sending.is_some() {
-            "Saving reactions…".to_owned()
+            "正在保存回应…".to_owned()
         } else if let Some(review) = &panel.review {
             review.read_only.clone().unwrap_or_else(|| {
                 if panel.choices.is_empty() {
-                    "This chat has no available emoji reactions".to_owned()
+                    "这个聊天没有可用的表情回应".to_owned()
                 } else {
                     format!(
-                        "{} per message · oldest choice is replaced at the limit",
+                        "每条消息 {} 个 · 达到上限时替换最早的选择",
                         review.max_chosen
                     )
                 }
             })
         } else {
-            "Refresh to load reactions".to_owned()
+            "按刷新加载回应".to_owned()
         }
     })
 }

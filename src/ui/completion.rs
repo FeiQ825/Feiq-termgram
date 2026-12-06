@@ -28,8 +28,8 @@ pub(super) fn render(frame: &mut Frame<'_>, app: &mut AppState) {
     let area = Rect::new(x, top - height, right.saturating_sub(x), height);
     frame.render_widget(Clear, area);
     let title = match popup.trigger {
-        Trigger::Mention => " Mention ".to_owned(),
-        Trigger::Command => " Command ".to_owned(),
+        Trigger::Mention => " 提及 ".to_owned(),
+        Trigger::Command => " 命令 ".to_owned(),
     };
     let block = pane_block(title, true);
     let inner = block.inner(area);

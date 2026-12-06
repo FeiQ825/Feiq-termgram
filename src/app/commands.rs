@@ -189,9 +189,9 @@ impl App {
         };
         let chat = target.and_then(|id| self.chats.iter().find(|chat| chat.id == id));
         format!(
-            "Account {} · {}{}",
+            "账号 {} · {}{}",
             origin.account.0,
-            chat.map_or("No chat selected", |chat| chat.title.as_str()),
+            chat.map_or("未选择聊天", |chat| chat.title.as_str()),
             origin
                 .message
                 .map_or_else(String::new, |id| format!(" · #{id}"))
@@ -214,19 +214,19 @@ impl App {
         let error = match target {
             Target::None => return None,
             Target::Chat if chat.is_some() => return None,
-            Target::Chat => "Select a chat first",
+            Target::Chat => "请先选择一个聊天",
             Target::Conversation
                 if origin.conversation.is_some() && origin.conversation == self.active_chat_id =>
             {
                 return None;
             }
-            Target::Conversation => "Open a conversation first",
+            Target::Conversation => "请先打开一个聊天",
             Target::Message if message.is_some() => return None,
-            Target::Message => "Select a message that is still available",
+            Target::Message => "请选择一条仍然可用的消息",
             Target::Attachment if message.is_some_and(|message| message.attachment.is_some()) => {
                 return None;
             }
-            Target::Attachment => "Select a message with an attachment",
+            Target::Attachment => "请选择带附件的消息",
             Target::Preview
                 if message.is_some_and(|message| {
                     message
@@ -237,7 +237,7 @@ impl App {
             {
                 return None;
             }
-            Target::Preview => "Select an image or sticker",
+            Target::Preview => "请选择图片或贴纸",
         };
         Some(error.to_owned())
     }
@@ -256,7 +256,7 @@ impl App {
                     | Kind::Open
                     | Kind::Join
             ) && self.connection != ConnectionStatus::Online)
-                .then(|| "Connect to Telegram first".to_owned())
+                .then(|| "请先连接 Telegram".to_owned())
         })
     }
 
@@ -334,7 +334,7 @@ impl App {
             Kind::Forward => {
                 add(
                     "saved".to_owned(),
-                    "Saved Messages".to_owned(),
+                    "收藏夹".to_owned(),
                     "This account's personal storage".to_owned(),
                 );
                 self.add_command_chats(&mut add);
@@ -345,7 +345,7 @@ impl App {
                     add(
                         folder.id.to_string(),
                         folder.title.clone(),
-                        format!("Folder {}", folder.id),
+                        format!("分类 {}", folder.id),
                     );
                 }
             }
@@ -353,7 +353,7 @@ impl App {
                 for slot in 1..=self.settings.account_count {
                     add(
                         slot.to_string(),
-                        format!("Account {slot}"),
+                        format!("账号 {slot}"),
                         if slot == self.active_account() {
                             "Current account"
                         } else {
@@ -433,7 +433,7 @@ impl App {
             let name = value.get_name();
             add(
                 format!("--cloud --media {name}"),
-                format!("Media: {name}"),
+                format!("媒体：{name}"),
                 "Filter Telegram history; enter optional search text".to_owned(),
             );
         }
@@ -583,10 +583,10 @@ impl App {
         let argument = raw_argument.unwrap_or_default().trim();
         if spec.arguments.starts_with('<') && argument.is_empty() {
             self.commands.input.set_value(format!("{} ", spec.name));
-            return self.command_error(format!("Usage: :{} · Tab to choose", spec.usage()));
+            return self.command_error(format!("用法：:{} · Tab 选择", spec.usage()));
         }
         if spec.arguments.is_empty() && !argument.is_empty() {
-            return self.command_error(format!("Usage: :{}", spec.usage()));
+            return self.command_error(format!("用法：:{}", spec.usage()));
         }
         if let Some(error) = self.command_unavailable(spec) {
             return self.command_error(error);
@@ -699,16 +699,16 @@ impl App {
                 return self.command_error("Usage: :config reload");
             }
             Kind::Copy if !matches!(argument, "" | "text" | "link") => {
-                return self.command_error(format!("Usage: :{}", spec.usage()));
+                return self.command_error(format!("用法：:{}", spec.usage()));
             }
             Kind::Pin(_) if !matches!(argument, "chat" | "message") => {
-                return self.command_error(format!("Usage: :{}", spec.usage()));
+                return self.command_error(format!("用法：:{}", spec.usage()));
             }
             Kind::Color if !matches!(argument, "chat" | "folder") => {
-                return self.command_error(format!("Usage: :{}", spec.usage()));
+                return self.command_error(format!("用法：:{}", spec.usage()));
             }
             Kind::Sidebar if !matches!(argument, "" | "show" | "hide" | "toggle") => {
-                return self.command_error(format!("Usage: :{}", spec.usage()));
+                return self.command_error(format!("用法：:{}", spec.usage()));
             }
             _ => {}
         }
@@ -890,7 +890,7 @@ impl App {
                         .expect("validated folder");
                     (
                         crate::appearance::Target::Folder(folder.id),
-                        format!("Folder: {}", folder.title),
+                        format!("分类：{}", folder.title),
                     )
                 } else {
                     let chat = self
@@ -900,7 +900,7 @@ impl App {
                         .expect("validated chat");
                     (
                         crate::appearance::Target::Chat(chat.id),
-                        format!("Chat: {}", chat.title),
+                        format!("聊天：{}", chat.title),
                     )
                 };
                 self.begin_color_picker_for(target, label);

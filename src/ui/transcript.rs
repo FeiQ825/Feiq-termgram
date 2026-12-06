@@ -39,8 +39,8 @@ pub(super) fn render(message: &Message, width: usize, app: &AppState) -> Rendere
         let author = original
             .map(|message| message.sender.as_str())
             .or(reply.sender.as_deref())
-            .filter(|sender| !sender.eq_ignore_ascii_case("unknown"))
-            .unwrap_or("Original message");
+            .filter(|sender| !sender.eq_ignore_ascii_case("未知"))
+            .unwrap_or("原消息");
         let excerpt = original.map_or_else(String::new, |message| {
             crate::model::sanitize_terminal_line(&message.preview_text())
         });
@@ -213,19 +213,19 @@ fn attachment_label(attachment: &Attachment, icons: Icons) -> String {
             icons.attachment(attachment.kind),
             attachment.fallback_emoji.as_deref().unwrap_or("◻"),
             if attachment.preview_uses_thumbnail() {
-                "[sticker · static preview]"
+                "[贴纸 · 静态预览]"
             } else {
                 "[sticker]"
             }
         );
     }
     let kind = match attachment.kind {
-        AttachmentKind::Photo => "photo",
-        AttachmentKind::File => "file",
-        AttachmentKind::Video => "video",
-        AttachmentKind::Audio => "audio",
-        AttachmentKind::Sticker => "sticker",
-        AttachmentKind::Other => "attachment",
+        AttachmentKind::Photo => "图片",
+        AttachmentKind::File => "文件",
+        AttachmentKind::Video => "视频",
+        AttachmentKind::Audio => "音频",
+        AttachmentKind::Sticker => "贴纸",
+        AttachmentKind::Other => "附件",
     };
     let mut label = format!("{}[{kind}]", icons.attachment(attachment.kind));
     if let Some(name) = &attachment.file_name {
@@ -277,7 +277,7 @@ fn append_message_actions(
             MessageButtonKind::Url => ("↗", ""),
             MessageButtonKind::Callback => ("●", ""),
             MessageButtonKind::Game => ("▶", ""),
-            MessageButtonKind::Unsupported => ("×", " · graphical client required"),
+            MessageButtonKind::Unsupported => ("×", " · 需要图形客户端"),
         };
         let label = format!("{icon} [ {} ]{suffix}", button.label);
         if let Some(action_index) = action_index {

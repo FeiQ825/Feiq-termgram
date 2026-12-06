@@ -38,10 +38,8 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         area.height.saturating_sub(2).min(30),
     );
     frame.render_widget(Clear, popup);
-    let chat = app
-        .active_chat()
-        .map_or("Stickers", |chat| chat.title.as_str());
-    let block = pane_block(format!(" Stickers · {chat} "), true);
+    let chat = app.active_chat().map_or("贴纸", |chat| chat.title.as_str());
+    let block = pane_block(format!(" 贴纸 · {chat} "), true);
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     let rows = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).split(inner);
@@ -123,13 +121,13 @@ fn render_grid(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     };
     let notice = if data.is_empty() {
         if section < 2 && loading {
-            Some((format!("{} Loading stickers…", spinner(app.tick)), false))
+            Some((format!("{} 正在加载贴纸…", spinner(app.tick)), false))
         } else if section < 2 && error.is_some() {
             error.map(|error| (error, true))
         } else {
             match &view {
                 SectionView::Loading => {
-                    Some((format!("{} Loading stickers…", spinner(app.tick)), false))
+                    Some((format!("{} 正在加载贴纸…", spinner(app.tick)), false))
                 }
                 SectionView::Failed(failure) => Some((
                     format!(
@@ -140,9 +138,9 @@ fn render_grid(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                 )),
                 SectionView::Ready(_) => Some((
                     match section {
-                        0 => "No recent stickers yet".to_owned(),
-                        1 => "No favorite stickers yet".to_owned(),
-                        _ => "This sticker set is empty".to_owned(),
+                        0 => "还没有最近使用的贴纸".to_owned(),
+                        1 => "还没有收藏的贴纸".to_owned(),
+                        _ => "这个贴纸包是空的".to_owned(),
                     },
                     false,
                 )),
@@ -235,20 +233,20 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         return;
     };
     let hint = |action: &str| app.keymap.hint(Context::Stickers, action);
-    let close = format!("{} close ", hint("cancel"));
+    let close = format!("{} 关闭 ", hint("cancel"));
     let footer = Layout::horizontal([
         Constraint::Min(0),
         Constraint::Length(clamp_u16(close.width())),
     ])
     .split(area);
     let (controls, failed) = if let Some(error) = &panel.error {
-        (format!(" {} · {} retry ", error, hint("refresh")), true)
+        (format!(" {} · {} 重试 ", error, hint("refresh")), true)
     } else if panel.loading.is_some() {
-        (format!(" {} Refreshing… ", spinner(app.tick)), false)
+        (format!(" {} 正在刷新… ", spinner(app.tick)), false)
     } else {
         (
             format!(
-                " {} send · {}/{} sets · {} refresh ",
+                " {} 发送 · {}/{} 贴纸包 · {} 刷新 ",
                 hint("open"),
                 hint("sticker_set_previous"),
                 hint("sticker_set_next"),

@@ -104,7 +104,7 @@ pub(super) fn lines(
     }
     if visible && let Some(solution) = &poll.results.solution {
         rows.push(Row {
-            line: Line::styled("Explanation", Style::default().fg(ACCENT)),
+            line: Line::styled("说明", Style::default().fg(ACCENT)),
             option: None,
             spoiler: false,
         });
@@ -143,26 +143,29 @@ pub(super) fn status(poll: &Poll) -> String {
     let now = chrono::Utc::now().timestamp();
     format!(
         "{} · {} · {}{}{}",
-        if poll.definition.quiz { "quiz" } else { "poll" },
+        if poll.definition.quiz {
+            "测验"
+        } else {
+            "poll"
+        },
         if poll.definition.public_voters {
-            "public votes"
+            "公开投票"
         } else {
-            "anonymous"
+            "匿名"
         },
-        poll.results.total.map_or_else(
-            || "votes unknown".to_owned(),
-            |count| format!("{count} voters")
-        ),
+        poll.results
+            .total
+            .map_or_else(|| "票数未知".to_owned(), |count| format!("{count} 人投票")),
         if poll.closed(now) {
-            " · closed"
+            " · 已结束"
         } else if poll.voted() {
-            " · voted"
+            " · 已投票"
         } else if poll.definition.multiple_choice {
-            " · multiple answers"
+            " · 多选"
         } else {
-            " · one answer"
+            " · 单选"
         },
-        if poll.stale { " · refreshing" } else { "" }
+        if poll.stale { " · 刷新中" } else { "" }
     )
 }
 
@@ -235,27 +238,21 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
 fn info_rows(review: &crate::app::polls::Review, width: usize) -> Vec<Row> {
     let notice = review.error.clone().unwrap_or_else(|| {
         if review.loading.is_some() {
-            "Refreshing poll…".to_owned()
+            "正在刷新投票…".to_owned()
         } else if review.sending.is_some() {
-            "Saving vote…".to_owned()
+            "正在保存投票…".to_owned()
         } else if review.dirty && review.choices.is_empty() {
-            "Ready to retract your vote".to_owned()
+            "准备撤回投票".to_owned()
         } else if review.dirty {
-            format!(
-                "{} answer(s) selected · vote is not sent yet",
-                review.choices.len()
-            )
+            format!("已选 {} 项 · 投票尚未提交", review.choices.len())
         } else if let Some(reason) = review.poll.read_only_reason(chrono::Utc::now().timestamp()) {
             reason.to_owned()
         } else if review.poll.definition.subscribers_only {
-            "Eligible subscribers only · Telegram verifies your membership".to_owned()
+            "仅限符合条件的订阅者 · Telegram 会验证你的会员资格".to_owned()
         } else if !review.poll.definition.countries.is_empty() {
-            format!(
-                "Voting limited to {}",
-                review.poll.definition.countries.join(", ")
-            )
+            format!("仅限 {} 投票", review.poll.definition.countries.join(", "))
         } else {
-            "Choose answers, then submit your vote".to_owned()
+            "选择选项，然后提交投票".to_owned()
         }
     });
     let info = format!("{}\n{}", status(&review.poll), notice);

@@ -420,7 +420,7 @@ impl App {
             let body = if show_preview {
                 format!("{}: {}", last.sender, excerpt)
             } else {
-                "New message".to_owned()
+                "新消息".to_owned()
             };
             let body = if eligible.len() > 1 {
                 format!("{} messages · {body}", eligible.len())

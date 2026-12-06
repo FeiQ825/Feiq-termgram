@@ -26,8 +26,6 @@ pub(super) async fn preview(client: &Client, hash: &str) -> Result<(Preview, Opt
                     || invite.subscription_form_id.is_some()
                 {
                     Some("Subscription invites require the official Telegram client".to_owned())
-                } else if invite.broadcast || (invite.channel && !invite.megagroup) {
-                    Some("Broadcast channels are not supported".to_owned())
                 } else {
                     None
                 },
@@ -47,8 +45,6 @@ async fn from_chat(
 ) -> Result<(Preview, Option<PeerRef>)> {
     let request_needed = matches!(&raw, tl::enums::Chat::Channel(c) if c.join_request);
     let resolved = Peer::from_raw(client, raw);
-    let blocked = matches!(resolved, Peer::Channel(_))
-        .then(|| "Broadcast channels are not supported".to_owned());
     let title = super::peer_display_name(&resolved);
     let mut result = Preview {
         title,
@@ -56,7 +52,7 @@ async fn from_chat(
         participants: None,
         request_needed,
         warning: None,
-        blocked,
+        blocked: None,
         joined: None,
     };
     let peer = if joined && result.blocked.is_none() {
@@ -70,10 +66,6 @@ async fn from_chat(
 }
 
 async fn chat(resolved: Peer) -> Result<(Chat, PeerRef)> {
-    ensure!(
-        !matches!(resolved, Peer::Channel(_)),
-        "Broadcast channels are not supported"
-    );
     let peer = resolved
         .to_ref()
         .await
@@ -86,7 +78,11 @@ async fn chat(resolved: Peer) -> Result<(Chat, PeerRef)> {
                 .bot_api_dialog_id()
                 .context("Chat has no stable identity")?,
             title: super::peer_display_name(&resolved),
-            kind: ChatKind::Group,
+            kind: match &resolved {
+                Peer::User(_) => ChatKind::Direct,
+                Peer::Group(_) => ChatKind::Group,
+                Peer::Channel(_) => ChatKind::Channel,
+            },
             membership: crate::folders::ChatMembership::default(),
             unread: 0,
             read_inbox_max_id: None,

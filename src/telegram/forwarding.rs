@@ -47,7 +47,7 @@ pub(super) async fn destination(
     let chat = Chat {
         id,
         title: if id == self_id {
-            "Saved Messages".to_owned()
+            "收藏夹".to_owned()
         } else {
             name.clone()
         },

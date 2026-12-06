@@ -121,7 +121,7 @@ impl Default for Keymap {
             attachments: crate::staging::Configuration::default(),
             notifications: crate::notifications::Configuration::default(),
             presence: crate::presence::Configuration::default(),
-            ghost_text: "{send} to send · {stickers} for stickers".to_owned(),
+            ghost_text: "{send} 发送 · {stickers} 贴纸".to_owned(),
             nerd_font: false,
             pending: Vec::new(),
             count: 0,
@@ -895,7 +895,7 @@ mod tests {
         assert!(
             map.help()
                 .iter()
-                .any(|line| line.contains("<C-s>") && line.ends_with("Send the current draft"))
+                .any(|line| line.contains("<C-s>") && line.ends_with("发送当前草稿"))
         );
     }
 

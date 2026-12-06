@@ -22,7 +22,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         })
         .and_then(|message| message.attachment.as_ref())
         .map_or_else(
-            || "Preview".to_owned(),
+            || "预览".to_owned(),
             |attachment| crate::model::sanitize_terminal_line(attachment.display_name()),
         );
     let block = Block::new()
@@ -44,9 +44,9 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             });
             app.media_previews
                 .get(&(chat_id, message_id))
-                .map_or("Loading preview…", |preview| preview.status.as_str())
+                .map_or("正在加载预览…", |preview| preview.status.as_str())
         } else {
-            "This media is no longer available"
+            "这个媒体已不可用"
         };
     if !status.is_empty() {
         frame.render_widget(
@@ -55,7 +55,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         );
     }
     let hint = |action| app.keymap.hint(Context::Preview, action);
-    let close = format!("{} close ", hint("cancel"));
+    let close = format!("{} 关闭 ", hint("cancel"));
     let footer = Layout::horizontal([
         Constraint::Min(0),
         Constraint::Length(clamp_u16(close.width())),
@@ -64,7 +64,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let controls = app
         .status_message
         .clone()
-        .unwrap_or_else(|| format!(" {} reply · {} reveal file", hint("reply"), hint("reveal")));
+        .unwrap_or_else(|| format!(" {} 回复 · {} 显示文件", hint("reply"), hint("reveal")));
     frame.render_widget(
         Paragraph::new(controls).style(Style::default().fg(if app.status_message.is_some() {
             WARNING

@@ -173,15 +173,15 @@ impl App {
                 .chats
                 .iter()
                 .find(|chat| chat.id == *chat_id)
-                .map_or_else(|| format!("Chat {chat_id}"), |chat| chat.title.clone());
+                .map_or_else(|| format!("聊天 {chat_id}"), |chat| chat.title.clone());
             return;
         }
         (self.search.chats, self.search.scope_label) = match self.search.scope {
             Scope::Chat => (
                 Some(self.active_chat_id.into_iter().collect()),
                 self.active_chat().map_or_else(
-                    || "No open chat".to_owned(),
-                    |chat| format!("Chat: {}", chat.title),
+                    || "没有打开的聊天".to_owned(),
+                    |chat| format!("聊天：{}", chat.title),
                 ),
             ),
             Scope::Folder => {
@@ -202,12 +202,12 @@ impl App {
                             .collect(),
                     ),
                     format!(
-                        "Folder: {}",
-                        folder.map_or("All chats", |folder| folder.title.as_str())
+                        "分类：{}",
+                        folder.map_or("全部聊天", |folder| folder.title.as_str())
                     ),
                 )
             }
-            Scope::Account => (None, "This account".to_owned()),
+            Scope::Account => (None, "整个账号".to_owned()),
         };
     }
 

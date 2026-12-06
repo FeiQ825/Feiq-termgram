@@ -61,7 +61,7 @@ impl App {
             Ok(())
         })();
         if let Err(error) = result {
-            self.status_message = Some(format!("Could not remember this chat: {error:#}"));
+            self.status_message = Some(format!("无法记住这个聊天：{error:#}"));
         }
     }
 

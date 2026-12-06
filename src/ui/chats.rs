@@ -20,12 +20,12 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let icons = Icons(app.keymap.nerd_font);
     let folder = app.folders.iter().find(|folder| folder.id == app.folder_id);
     let title = if app.mode == Mode::Filter {
-        format!("Chats · /{}", app.filter.value())
+        format!("搜索：{}", app.filter.value())
     } else {
         format!(
             "{}{}",
             icons.folder(app.folder_id),
-            folder.map_or("Chats", |folder| folder.title.as_str())
+            folder.map_or("聊天", |folder| folder.title.as_str())
         )
     };
     let block = pane_block(
@@ -41,9 +41,9 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         app.set_chat_hit_regions(Vec::new());
         frame.render_widget(
             Paragraph::new(if app.mode == Mode::Filter {
-                "No chats match"
+                "没有匹配的聊天"
             } else {
-                "No conversations"
+                "还没有聊天"
             })
             .style(Style::default().fg(MUTED))
             .block(block),

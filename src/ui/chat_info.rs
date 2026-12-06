@@ -14,10 +14,10 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         area.height.saturating_sub(3).min(25),
     );
     frame.render_widget(Clear, popup);
-    let block = pane_block(" Chat information ".to_owned(), true);
+    let block = pane_block(" 聊天信息 ".to_owned(), true);
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
-    let mut lines = vec![format!("Chat ID: {id}")];
+    let mut lines = vec![format!("聊天 ID：{id}")];
     let now = chrono::Utc::now().timestamp();
     if let Some(entry) = app.chat_info.entries.get(&id) {
         if let Some(info) = &entry.info {
@@ -25,36 +25,33 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             if let Some(username) = &info.username {
                 lines.push(format!("@{username}"));
             }
-            lines.push(format!("Your role: {}", info.role));
+            lines.push(format!("你的身份：{}", info.role));
             if let Some(members) = info.members {
-                lines.push(format!("Members: {members}"));
+                lines.push(format!("成员：{members}"));
             }
             lines.push(info.about.clone());
             lines.push(String::new());
             for (label, content) in [
-                ("Text", Content::Text),
-                ("Photos", Content::Photo),
-                ("Files", Content::File),
+                ("文字", Content::Text),
+                ("图片", Content::Photo),
+                ("文件", Content::File),
             ] {
                 lines.push(format!(
                     "{label}: {}",
                     info.restriction(content, now)
-                        .unwrap_or_else(|| "Allowed by known permissions".to_owned())
+                        .unwrap_or_else(|| "按已知权限允许".to_owned())
                 ));
             }
             if info.slow_seconds > 0 {
-                lines.push(format!(
-                    "Slow mode: {} s between messages",
-                    info.slow_seconds
-                ));
+                lines.push(format!("慢速模式：每 {} 秒一条", info.slow_seconds));
             }
             lines.push(format!(
-                "Details fetched {} s ago{}",
+                "详情获取于 {} 秒前{}",
                 entry.at.elapsed().as_secs(),
                 if app.connection == ConnectionStatus::Online {
                     ""
                 } else {
-                    " · offline"
+                    " · 离线"
                 }
             ));
         }
@@ -64,9 +61,9 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     } else {
         lines.push(
             if app.connection == ConnectionStatus::Online {
-                "Loading chat details…"
+                "正在加载聊天详情…"
             } else {
-                "Connect to Telegram to fetch details"
+                "连接 Telegram 后获取详情"
             }
             .to_owned(),
         );

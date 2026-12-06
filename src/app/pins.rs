@@ -30,7 +30,7 @@ impl App {
         archived: bool,
     ) -> Vec<TelegramCommand> {
         if self.connection != ConnectionStatus::Online {
-            self.status_message = Some("Connect to Telegram to change the archive".to_owned());
+            self.status_message = Some("请先连接 Telegram 再修改归档".to_owned());
             return Vec::new();
         }
         if self.pins.pending_dialog.is_some() {
@@ -40,7 +40,7 @@ impl App {
         let request_id = self.pins.next_request;
         self.pins.pending_dialog = Some(request_id);
         self.pins.archived_action = true;
-        self.status_message = Some("Updating Telegram archive…".to_owned());
+        self.status_message = Some("正在更新 Telegram 归档…".to_owned());
         vec![TelegramCommand::SetArchived {
             chat_id,
             archived,
@@ -75,7 +75,7 @@ impl App {
             "pin_up" if pinned => DialogAction::MoveUp,
             "pin_down" if pinned => DialogAction::MoveDown,
             _ => {
-                self.status_message = Some("Pin the chat before reordering it".to_owned());
+                self.status_message = Some("先把聊天置顶才能调整顺序".to_owned());
                 return Vec::new();
             }
         };
@@ -94,7 +94,7 @@ impl App {
         action: DialogAction,
     ) -> Vec<TelegramCommand> {
         if self.connection != ConnectionStatus::Online {
-            self.status_message = Some("Connect to Telegram to change pins".to_owned());
+            self.status_message = Some("请先连接 Telegram 再修改置顶".to_owned());
             return Vec::new();
         }
         if self.pins.pending_dialog.is_some() {
@@ -104,7 +104,7 @@ impl App {
         let request_id = self.pins.next_request;
         self.pins.pending_dialog = Some(request_id);
         self.pins.archived_action = false;
-        self.status_message = Some("Updating Telegram pins…".to_owned());
+        self.status_message = Some("正在更新 Telegram 置顶…".to_owned());
         vec![TelegramCommand::ChangeDialogPin {
             chat_id,
             scope,
@@ -117,15 +117,15 @@ impl App {
         if self.pins.pending_dialog == Some(request_id) {
             self.pins.pending_dialog = None;
             let subject = if self.pins.archived_action {
-                "archive"
+                "归档"
             } else {
-                "pins"
+                "置顶"
             };
             self.status_message = Some(error.map_or_else(
-                || format!("Telegram {subject} updated"),
+                || format!("Telegram {subject}已更新"),
                 |error| {
                     format!(
-                        "Could not update {subject}: {}",
+                        "无法更新{subject}：{}",
                         crate::model::sanitize_terminal_line(&error)
                     )
                 },

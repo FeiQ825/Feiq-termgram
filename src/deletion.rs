@@ -11,8 +11,8 @@ impl Scope {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::OnlyMe => "Delete only for me",
-            Self::Everyone => "Delete for everyone",
+            Self::OnlyMe => "仅删除我这一侧",
+            Self::Everyone => "为所有人删除",
         }
     }
 }

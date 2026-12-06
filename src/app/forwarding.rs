@@ -38,7 +38,7 @@ impl App {
             return self.open_chat_by_id(id);
         }
         if self.connection != ConnectionStatus::Online {
-            self.status_message = Some("Connect to Telegram to open Saved Messages".to_owned());
+            self.status_message = Some("请先连接 Telegram 再打开收藏夹".to_owned());
             return Vec::new();
         }
         if self.forwarding.saved.is_some() {
@@ -47,7 +47,7 @@ impl App {
         self.forwarding.next_request += 1;
         let request_id = self.forwarding.next_request;
         self.forwarding.saved = Some(request_id);
-        self.status_message = Some("Opening Saved Messages…".to_owned());
+        self.status_message = Some("正在打开收藏夹…".to_owned());
         vec![TelegramCommand::OpenSaved { request_id }]
     }
 
@@ -65,8 +65,7 @@ impl App {
                 self.open_resolved_link(chat, None)
             }
             Ok(_) => {
-                self.status_message =
-                    Some("Saved Messages belongs to a different account".to_owned());
+                self.status_message = Some("收藏夹属于另一个账号".to_owned());
                 Vec::new()
             }
             Err(error) => {
@@ -84,25 +83,25 @@ impl App {
             return Vec::new();
         }
         if self.forwarding.pending.is_some() {
-            self.status_message = Some("A forward request is still in progress".to_owned());
+            self.status_message = Some("上一次转发还在进行中".to_owned());
             return Vec::new();
         }
         let Some(source) = self.active_chat_id else {
             return Vec::new();
         };
         let Some(message) = self.selected_message.filter(|id| *id > 0) else {
-            self.status_message = Some("Select a delivered message to forward".to_owned());
+            self.status_message = Some("请选择一条已送达的消息来转发".to_owned());
             return Vec::new();
         };
         if self.connection != ConnectionStatus::Online {
-            self.status_message = Some("Connect to Telegram to forward messages".to_owned());
+            self.status_message = Some("请先连接 Telegram 再转发消息".to_owned());
             return Vec::new();
         }
         let source_title = self
             .active_chat()
-            .map_or_else(|| "Conversation".to_owned(), |chat| chat.title.clone());
+            .map_or_else(|| "对话".to_owned(), |chat| chat.title.clone());
         let target_title = if Some(target) == self.account_user_id {
-            "Saved Messages".to_owned()
+            "收藏夹".to_owned()
         } else {
             self.chats
                 .iter()
@@ -152,7 +151,7 @@ impl App {
                 review.target_title.clone_from(&plan.destination.title);
                 review.plan = Some(plan);
             }
-            Ok(_) => review.error = Some("Forward target changed; reopen the preview".to_owned()),
+            Ok(_) => review.error = Some("转发目标已变化；请重新打开预览".to_owned()),
             Err(error) => review.error = Some(sanitize_terminal_line(&error)),
         }
     }
@@ -171,13 +170,13 @@ impl App {
             return Vec::new();
         }
         if self.connection != ConnectionStatus::Online {
-            self.status_message = Some("Connect to Telegram before forwarding".to_owned());
+            self.status_message = Some("请先连接 Telegram 再转发".to_owned());
             return Vec::new();
         }
         self.forwarding.next_request += 1;
         let request_id = self.forwarding.next_request;
         self.forwarding.pending = Some((request_id, true));
-        self.status_message = Some("Forwarding…".to_owned());
+        self.status_message = Some("正在转发…".to_owned());
         vec![TelegramCommand::ForwardMessage {
             chat_id: review.source,
             message_id: review.message,
@@ -201,7 +200,7 @@ impl App {
             review.error = Some(error.clone());
             self.status_message = Some(error);
         } else {
-            self.status_message = Some(format!("Forwarded to {}", review.target_title));
+            self.status_message = Some(format!("已转发到 {}", review.target_title));
             self.forwarding.review = None;
             if self.mode == Mode::ForwardPrompt {
                 self.mode = Mode::Navigate;
@@ -221,8 +220,7 @@ impl App {
                 Action::Cancel => {
                     self.mode = Mode::Navigate;
                     if self.forwarding.pending.is_some_and(|(_, sending)| sending) {
-                        self.status_message =
-                            Some("Forward request is running in the background".to_owned());
+                        self.status_message = Some("转发请求正在后台进行".to_owned());
                     } else {
                         self.forwarding.pending = None;
                         self.forwarding.review = None;
@@ -292,8 +290,7 @@ impl App {
         };
         if changed {
             review.invalid = true;
-            review.error =
-                Some("Original changed or was removed; close and reopen forwarding".to_owned());
+            review.error = Some("原消息已变化或被删除；请关闭后重新打开转发".to_owned());
         }
     }
 }

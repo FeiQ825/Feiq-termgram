@@ -73,7 +73,7 @@ impl Review {
             self.error = None;
         } else if changed {
             self.ready = false;
-            self.fail("Poll options changed; refresh before voting");
+            self.fail("投票选项已变化；请刷新后再投票");
         }
     }
 }
@@ -97,14 +97,14 @@ impl App {
             .as_ref()
             .is_some_and(|review| review.sending.is_some())
         {
-            self.status_message = Some("Wait for the pending vote to finish".to_owned());
+            self.status_message = Some("请等待上一次投票完成".to_owned());
             return Vec::new();
         }
         let Some(message) = self.inspected_message().filter(|message| message.id > 0) else {
             return Vec::new();
         };
         let Some(poll) = message.poll.clone() else {
-            self.status_message = Some("Select a poll first".to_owned());
+            self.status_message = Some("请先选择一条投票".to_owned());
             return Vec::new();
         };
         let choices = poll
@@ -119,7 +119,7 @@ impl App {
             message: message.id,
             title: self
                 .active_chat()
-                .map_or_else(|| "Poll".to_owned(), |chat| chat.title.clone()),
+                .map_or_else(|| "投票".to_owned(), |chat| chat.title.clone()),
             poll,
             choices,
             selected: 0,
@@ -139,7 +139,7 @@ impl App {
     fn load_poll_review(&mut self) -> Vec<TelegramCommand> {
         if self.connection != ConnectionStatus::Online {
             if let Some(review) = &mut self.polls.review {
-                review.fail("Cached poll · connect to refresh or vote");
+                review.fail("缓存的投票 · 连接后可刷新或投票");
             }
             return Vec::new();
         }
@@ -279,7 +279,7 @@ impl App {
     fn submit_vote(&mut self) -> Vec<TelegramCommand> {
         if self.connection != ConnectionStatus::Online {
             if let Some(review) = &mut self.polls.review {
-                review.fail("Connect to Telegram before voting");
+                review.fail("请先连接 Telegram 再投票");
             }
             return Vec::new();
         }
@@ -345,7 +345,7 @@ impl App {
                         }
                         Ok(_) => {
                             review.ready = false;
-                            review.fail("The original poll is no longer available");
+                            review.fail("原投票已不可用");
                         }
                         Err(error) => {
                             review.fail(error);
@@ -376,7 +376,7 @@ impl App {
                         }
                     } else {
                         review.dirty = false;
-                        self.status_message = Some("Vote saved".to_owned());
+                        self.status_message = Some("投票已保存".to_owned());
                         if self.mode == Mode::Poll {
                             return Some(self.load_poll_review());
                         }
@@ -393,7 +393,7 @@ impl App {
                         review.update(poll.clone(), false);
                     } else {
                         review.ready = false;
-                        review.fail("The poll was removed");
+                        review.fail("投票已被移除");
                     }
                 }
             }
@@ -407,7 +407,7 @@ impl App {
                 {
                     review.ready = false;
                     review.loading = None;
-                    review.fail("The poll message was deleted");
+                    review.fail("投票消息已删除");
                 }
             }
             NetworkEvent::CacheInvalidated { chat_id } => {
@@ -416,7 +416,7 @@ impl App {
                 {
                     review.ready = false;
                     review.loading = None;
-                    review.fail("History changed; reopen this poll");
+                    review.fail("历史记录已变化；请重新打开投票");
                 }
             }
             _ => {}

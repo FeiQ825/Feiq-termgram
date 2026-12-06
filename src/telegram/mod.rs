@@ -38,9 +38,7 @@ use grammers_client::update::Update;
 use grammers_client::{Client, InvocationError, SenderPool, SignInError};
 use grammers_session::Session;
 use grammers_session::storages::SqliteSession;
-use grammers_session::types::{
-    ChannelKind, PeerId, PeerInfo, PeerKind, PeerRef, UpdateState, UpdatesState,
-};
+use grammers_session::types::{PeerId, PeerInfo, PeerKind, PeerRef, UpdateState, UpdatesState};
 use grammers_session::updates::UpdatesLike;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
@@ -467,14 +465,14 @@ async fn run(
             events.send(NetworkEvent::CacheAccountReset { user_id }).await?;
         }
         events.send(NetworkEvent::AccountIdentity { user_id }).await?;
-        let user_name = safe_name(Some(&me.full_name()), "You");
+        let user_name = safe_name(Some(&me.full_name()), "我");
         events.send(NetworkEvent::Ready { user_name }).await.ok();
         observations.spawn(telemetry::observe(client.clone(), session.clone(), events.clone(), measure_latency));
 
         let mut media_root = config.session_path.as_os_str().to_os_string();
         media_root.push(".media");
         let mut cache = WorkerCache { cache_owner: Some(bootstrap.cache_owner.clone()), media_root: PathBuf::from(media_root), self_id: user_id, folders: MetadataRefresh { dirty: true, ..MetadataRefresh::default() }, ..WorkerCache::default() };
-        cache_sender_name(&mut cache, me.id(), safe_name(Some(&me.full_name()), "You"));
+        cache_sender_name(&mut cache, me.id(), safe_name(Some(&me.full_name()), "我"));
         cache_username(&mut cache, me.id(), me.username());
         for chat in bootstrap.chats {
             if let Some(id) = PeerId::from_bot_api_dialog_id(chat.id) {
@@ -1567,7 +1565,7 @@ fn apply_dialogs(
     let mut chats = Vec::new();
     let mut visible_chat_ids = HashSet::new();
     let mut dialog_name_ids = HashSet::new();
-    let mut hidden_broadcasts = HashSet::new();
+    let hidden_broadcasts = HashSet::new();
     let mut visible_channel_groups = HashSet::new();
     for dialog in dialogs {
         if matches!(&dialog.raw, RawDialog::Folder(_)) {
@@ -1577,13 +1575,9 @@ fn apply_dialogs(
             .peer_id()
             .bot_api_dialog_id()
             .context("dialog has no stable identifier")?;
-        // Broadcast channels require additional sponsored-message behavior under
-        // Telegram's API terms. Termgram's focused messaging scope is people and
-        // groups, so channels are deliberately not exposed.
-        if matches!(dialog.peer(), Peer::Channel(_)) {
-            hidden_broadcasts.insert(id);
-            continue;
-        }
+        // Broadcast channels are shown in this fork. Telegram asks clients to
+        // render sponsored messages in channels; the terminal UI leaves those
+        // to the official clients.
         visible_chat_ids.insert(id);
         dialog_name_ids.insert(dialog.peer_id());
         if matches!(dialog.peer(), Peer::Group(_)) && dialog.peer_id().kind() == PeerKind::Channel {
@@ -1621,14 +1615,14 @@ fn apply_dialogs(
             membership: folders::membership(&dialog, defaults),
             id,
             title: if id == cache.self_id {
-                "Saved Messages".to_owned()
+                "收藏夹".to_owned()
             } else {
                 peer_display_name(dialog.peer())
             },
             kind: match dialog.peer() {
                 Peer::User(_) => ChatKind::Direct,
                 Peer::Group(_) => ChatKind::Group,
-                Peer::Channel(_) => unreachable!("broadcast channels are filtered above"),
+                Peer::Channel(_) => ChatKind::Channel,
             },
             unread,
             last_message_id: (top_message > 0).then_some(top_message),
@@ -2589,9 +2583,6 @@ async fn resolve_telegram_link(
                 .id()
                 .bot_api_dialog_id()
                 .context("resolved chat has no stable identifier")?;
-            if matches!(&resolved, Peer::Channel(_)) {
-                bail!("broadcast channels are outside Termgram's messaging scope")
-            }
             let peer = resolved
                 .to_ref()
                 .await
@@ -2605,7 +2596,7 @@ async fn resolve_telegram_link(
                 kind: match &resolved {
                     Peer::User(_) => ChatKind::Direct,
                     Peer::Group(_) => ChatKind::Group,
-                    Peer::Channel(_) => unreachable!("broadcast channels are rejected above"),
+                    Peer::Channel(_) => ChatKind::Channel,
                 },
                 unread: 0,
                 last_message_id: None,
@@ -2789,7 +2780,7 @@ fn map_message(message: &TelegramMessage, cache: &mut WorkerCache) -> Result<Mes
     );
     let (name, sender_username) = resolve_sender(message, cache);
     let sender = if message.outgoing() {
-        "You".to_owned()
+        "我".to_owned()
     } else {
         name
     };
@@ -2902,7 +2893,7 @@ fn cache_message_sender(cache: &mut WorkerCache, chat_id: ChatId, message_id: i3
 
 fn resolve_sender(message: &TelegramMessage, cache: &mut WorkerCache) -> (String, Option<String>) {
     let Some(sender_id) = message.sender_id() else {
-        return ("Unknown".to_owned(), None);
+        return ("未知".to_owned(), None);
     };
     if let Some(peer) = message.sender() {
         let name = peer_display_name(peer);
@@ -2915,7 +2906,7 @@ fn resolve_sender(message: &TelegramMessage, cache: &mut WorkerCache) -> (String
     }
     // Short updates may omit the sender object. Never make a network round
     // trip on the update path just to obtain a display name.
-    ("Unknown".to_owned(), None)
+    ("未知".to_owned(), None)
 }
 
 fn username_or_sender(username: Option<&str>, sender: &str) -> String {
@@ -2985,11 +2976,8 @@ async fn is_hidden_broadcast(
     }
     if let Some(peer) = message.peer() {
         return match peer {
-            Peer::Channel(_) => {
-                cache.hidden_broadcasts.insert(chat_id);
-                cache.visible_channel_groups.remove(&chat_id);
-                Ok(Some(true))
-            }
+            // Channel posts stay visible in this fork.
+            Peer::Channel(_) => Ok(Some(false)),
             Peer::Group(_) => {
                 if message.peer_id().kind() == PeerKind::Channel {
                     cache.visible_channel_groups.insert(chat_id);
@@ -3005,17 +2993,7 @@ async fn is_hidden_broadcast(
 
     let info = session.peer(message.peer_id()).await?;
     match info {
-        Some(PeerInfo::Channel {
-            kind: Some(ChannelKind::Broadcast),
-            ..
-        }) => {
-            cache.hidden_broadcasts.insert(chat_id);
-            Ok(Some(true))
-        }
-        Some(PeerInfo::Channel { kind: Some(_), .. }) => {
-            cache.visible_channel_groups.insert(chat_id);
-            Ok(Some(false))
-        }
+        Some(PeerInfo::Channel { .. }) => Ok(Some(false)),
         _ => Ok(None),
     }
 }
@@ -3271,10 +3249,10 @@ fn peer_display_name(peer: &Peer) -> String {
             if user.deleted() {
                 "Deleted account"
             } else {
-                "Unknown"
+                "未知"
             },
         ),
-        _ => safe_name(peer.name(), "Unknown"),
+        _ => safe_name(peer.name(), "未知"),
     }
 }
 

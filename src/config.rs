@@ -121,7 +121,7 @@ impl std::fmt::Debug for Settings {
 }
 
 /// Format a proxy URL for diagnostics, hiding embedded credentials.
-fn redact_proxy(proxy: &str) -> String {
+pub(crate) fn redact_proxy(proxy: &str) -> String {
     match url::Url::parse(proxy) {
         Ok(mut url) => {
             if !url.username().is_empty() {

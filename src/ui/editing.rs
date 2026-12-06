@@ -12,18 +12,17 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     );
     frame.render_widget(Clear, popup);
     let title = app.message_edit().map_or_else(
-        || " Edit message ".to_owned(),
+        || " 编辑消息 ".to_owned(),
         |edit| {
             format!(
-                " Edit {} #{} · {} ",
+                " 编辑{} #{} · {} ",
                 if edit.source.caption {
-                    "caption"
+                    "说明"
                 } else {
-                    "message"
+                    "消息"
                 },
                 edit.source.message_id,
-                app.active_chat()
-                    .map_or("Conversation", |chat| chat.title.as_str())
+                app.active_chat().map_or("对话", |chat| chat.title.as_str())
             )
         },
     );
@@ -32,7 +31,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     frame.render_widget(block, popup);
     let Some(edit) = app.message_edit() else {
         frame.render_widget(
-            Paragraph::new("Loading original…").style(Style::default().fg(MUTED)),
+            Paragraph::new("正在加载原消息…").style(Style::default().fg(MUTED)),
             inner,
         );
         return;

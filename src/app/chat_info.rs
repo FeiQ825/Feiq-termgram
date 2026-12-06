@@ -241,14 +241,14 @@ impl App {
             .unwrap_or_default();
         if info.slow_seconds > 0 {
             if attachments.len() > 1 {
-                return Some("Slow mode: send one attachment at a time".to_owned());
+                return Some("慢速模式：一次只能发送一个附件".to_owned());
             }
             if self.messages.get(&chat_id).is_some_and(|messages| {
                 messages
                     .iter()
                     .any(|m| m.outgoing && m.delivery == crate::model::Delivery::Pending)
             }) {
-                return Some("Slow mode: wait for the pending message to finish".to_owned());
+                return Some("慢速模式：请等待上一条消息发送完成".to_owned());
             }
         }
         if attachments.is_empty() {
