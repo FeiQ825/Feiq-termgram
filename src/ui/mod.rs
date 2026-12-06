@@ -669,7 +669,10 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         lines.extend(rendered.lines);
         if message.id > 0
             && app.keymap.messages.images.inline()
-            && let Some(attachment) = message.attachment.as_ref().filter(|a| a.supports_preview())
+            && let Some(attachment) = message
+                .attachment
+                .as_ref()
+                .filter(|a| a.supports_preview() || a.supports_inline_poster())
         {
             let height = inner
                 .height
@@ -2748,7 +2751,7 @@ mod tests {
         ];
 
         let output = render_text_mut(&mut app, 120, 36);
-        assert!(output.contains("↗ Project site → https://example.com/docs"));
+        assert!(output.contains("↗ Project site → example.com"));
         assert!(output.contains("● [ Confirm ]"));
         assert!(output.contains("× [ Pay ] · 需要图形客户端"));
         assert!(app.message_hit_region_count() >= 2);

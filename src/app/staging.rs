@@ -111,6 +111,27 @@ impl App {
         })]
     }
 
+    pub(super) fn remove_last_draft_attachment(&mut self) -> Vec<TelegramCommand> {
+        if self.preparing_attachments() {
+            self.attachment_draft.pending = None;
+            self.status_message = Some("已取消正在准备的附件".to_owned());
+            return Vec::new();
+        }
+        let Some(chat) = self.active_chat_id else {
+            return Vec::new();
+        };
+        if let Some(file) = self.draft_data_mut(chat).attachments.pop() {
+            file.discard_owned();
+            self.status_message = Some(format!(
+                "已移除附件 · 还剩 {} 个",
+                self.draft_attachments().len()
+            ));
+        } else {
+            self.status_message = Some("草稿里没有附件".to_owned());
+        }
+        Vec::new()
+    }
+
     #[must_use]
     pub fn draft_attachments(&self) -> &[crate::staging::Attachment] {
         self.active_chat_id

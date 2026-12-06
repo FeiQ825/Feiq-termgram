@@ -3,7 +3,7 @@
 
 use super::{ACCENT, DANGER, MUTED, SUCCESS, WARNING, clamp_u16, truncate_cells};
 use crate::{
-    app::{AppState, AttachmentState, Focus, MessageAction, Mode},
+    app::{AppState, AttachmentState, Focus, MessageAction, Mode, StatusAction},
     event::ConnectionStatus,
     keymap::Context,
     model::Delivery,
@@ -23,10 +23,12 @@ struct Segment {
     style: Style,
     priority: u8,
     right: bool,
+    action: Option<StatusAction>,
 }
 
-pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
+pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     if area.is_empty() || !app.keymap.statusline.enabled {
+        app.set_status_hit_regions(Vec::new());
         return;
     }
     let mut segments = app
@@ -76,20 +78,28 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         Constraint::Length(clamp_u16(right_width.min(width))),
     ])
     .split(area);
+    let mut hit_regions = Vec::new();
     for (right, column) in [(false, columns[0]), (true, columns[1])] {
         let mut remaining = usize::from(column.width);
         let mut spans = Vec::new();
+        let mut x = column.x;
         for segment in segments.iter().filter(|segment| segment.right == right) {
             if remaining == 0 {
                 break;
             }
             let text = truncate_cells(&segment.text, remaining.saturating_sub(1));
+            let width = clamp_u16(text.width());
+            if let Some(action) = segment.action {
+                hit_regions.push((x, x.saturating_add(width), column.y, action));
+            }
+            x = x.saturating_add(width).saturating_add(1);
             remaining = remaining.saturating_sub(text.width() + 1);
             spans.push(Span::styled(text, segment.style));
             spans.push(Span::raw(" "));
         }
         frame.render_widget(Paragraph::new(Line::from(spans)), column);
     }
+    app.set_status_hit_regions(hit_regions);
 }
 
 fn total_width(segments: &[Segment]) -> usize {
@@ -100,7 +110,7 @@ fn total_width(segments: &[Segment]) -> usize {
 }
 
 fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segment> {
-    let (text, color, priority) = match item {
+    let (text, color, priority, action) = match item {
         Item::Mode => (
             match app.mode {
                 Mode::Compose => " 输入 ",
@@ -120,8 +130,9 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
             .to_owned(),
             ACCENT,
             100,
+            Some(StatusAction::ToggleMode),
         ),
-        Item::App => ("Termgram".to_owned(), ACCENT, 10),
+        Item::App => ("Termgram".to_owned(), ACCENT, 10, None),
         Item::Account => (
             format!(
                 "{} · {}",
@@ -130,10 +141,14 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
             ),
             Color::Reset,
             60,
+            Some(StatusAction::Accounts),
         ),
-        Item::Connection => connection(app),
-        Item::Unread => (unread(app), WARNING, 45),
-        Item::Activity => (app.focused_activity_label()?, ACCENT, 85),
+        Item::Connection => {
+            let (text, color, priority) = connection(app);
+            (text, color, priority, Some(StatusAction::Status))
+        }
+        Item::Unread => (unread(app), WARNING, 45, Some(StatusAction::Unread)),
+        Item::Activity => (app.focused_activity_label()?, ACCENT, 85, None),
         Item::Latency => (
             app.metrics
                 .latency
@@ -144,6 +159,7 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
                 ),
             MUTED,
             30,
+            Some(StatusAction::Status),
         ),
         Item::Dc => (
             app.metrics
@@ -152,6 +168,7 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
                 .map_or_else(|| "DC —".to_owned(), |dc| format!("DC {dc}")),
             MUTED,
             20,
+            Some(StatusAction::Status),
         ),
         Item::Position => {
             let text = if app.active_chat_id.is_none() {
@@ -163,11 +180,14 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
             } else {
                 format!("↑{} 行", app.message_scroll)
             };
-            (text, MUTED, 40)
+            (text, MUTED, 40, Some(StatusAction::Latest))
         }
-        Item::Message => message_metadata(app)?,
-        Item::Notifications => (app.focused_mute_label()?, MUTED, 35),
-        Item::Context => (context(app, narrow), MUTED, 90),
+        Item::Message => {
+            let (text, color, priority) = message_metadata(app)?;
+            (text, color, priority, None)
+        }
+        Item::Notifications => (app.focused_mute_label()?, MUTED, 35, None),
+        Item::Context => (context(app, narrow), MUTED, 90, None),
     };
     if text.is_empty() {
         return None;
@@ -189,6 +209,7 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
         style,
         priority,
         right,
+        action,
     })
 }
 
@@ -434,12 +455,7 @@ fn context(app: &AppState, narrow: bool) -> String {
     }
     if app.mode == Mode::Compose {
         let hint = |action| app.keymap.hint(Context::Compose, action);
-        return format!(
-            "{} 发送 · {} 贴纸 · {} 关闭",
-            hint("send"),
-            hint("stickers"),
-            hint("cancel")
-        );
+        return format!("{} 发送 · {} 关闭", hint("send"), hint("cancel"));
     }
     if app.mode == Mode::Navigate
         && app.focus == Focus::Conversation

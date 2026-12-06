@@ -205,6 +205,15 @@ pub enum Mode {
     Accounts,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StatusAction {
+    ToggleMode,
+    Accounts,
+    Unread,
+    Status,
+    Latest,
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Focus {
     #[default]
@@ -377,12 +386,14 @@ pub struct App {
     tab_hit_regions: Vec<(u16, u16, u16, i32)>,
     pub context_menu: Option<context_menu::State>,
     pub text_view: Option<text_view::State>,
+    status_hit_regions: Vec<(u16, u16, u16, StatusAction)>,
     /// Rendered settings and account rows: x start/end, y, selection index.
     settings_hit_regions: Vec<(u16, u16, u16, usize)>,
     account_hit_regions: Vec<(u16, u16, u16, usize)>,
     /// Frame-local pane bounds used to route wheel events by pointer location.
     chat_pane_region: Option<(u16, u16, u16, u16)>,
     composer_region: Option<(u16, u16, u16, u16)>,
+    composer_attachment_region: Option<(u16, u16, u16, u16)>,
     conversation_pane_region: Option<(u16, u16, u16, u16)>,
 }
 
@@ -507,10 +518,12 @@ impl Default for App {
             tab_hit_regions: Vec::new(),
             context_menu: None,
             text_view: None,
+            status_hit_regions: Vec::new(),
             settings_hit_regions: Vec::new(),
             account_hit_regions: Vec::new(),
             chat_pane_region: None,
             composer_region: None,
+            composer_attachment_region: None,
             conversation_pane_region: None,
         }
     }
@@ -687,6 +700,7 @@ impl App {
         self.stickers.hit_cells.clear();
         self.chat_pane_region = None;
         self.composer_region = None;
+        self.composer_attachment_region = None;
         self.conversation_pane_region = None;
     }
 
@@ -755,10 +769,12 @@ impl App {
             || (context == crate::keymap::Context::Help && self.help.editing)
             || self.mode == Mode::Filter;
         if text_context {
-            if matches!(key.code, yazi_term::event::KeyCode::Enter)
-                && self
-                    .ime_commit_at
-                    .is_some_and(|at| at.elapsed() <= Duration::from_millis(90))
+            if matches!(
+                key.code,
+                yazi_term::event::KeyCode::Enter | yazi_term::event::KeyCode::Escape
+            ) && self
+                .ime_commit_at
+                .is_some_and(|at| at.elapsed() <= Duration::from_millis(90))
             {
                 self.ime_commit_at = None;
                 return Vec::new();
@@ -877,6 +893,9 @@ impl App {
         }
         if let Some(commands) = self.editing_binding(run) {
             return commands;
+        }
+        if *run == Action::RemoveAttachment && self.mode == Mode::Compose {
+            return self.remove_last_draft_attachment();
         }
         if let Some(commands) = self.attachment_binding(run) {
             return commands;
@@ -1241,6 +1260,13 @@ impl App {
         if self.context_menu.is_some() {
             return self.handle_context_menu_mouse(mouse);
         }
+        if matches!(self.screen, Screen::Main)
+            && matches!(self.mode, Mode::Navigate | Mode::Compose)
+            && matches!(mouse.kind, MouseEventKind::Down(MouseButton::Left))
+            && let Some(action) = pointer_row_hit(&self.status_hit_regions, mouse.column, mouse.row)
+        {
+            return self.run_status_action(action);
+        }
         if matches!(self.mode, Mode::Status | Mode::Help) {
             let scroll = if self.mode == Mode::Status {
                 &mut self.configuration.status_scroll
@@ -1373,6 +1399,14 @@ impl App {
                         pointer_row_hit(&self.attachment_draft.hit_regions, mouse.column, mouse.row)
                     {
                         self.attachment_draft.selected = index;
+                    }
+                }
+                MouseEventKind::Down(MouseButton::Right) => {
+                    if let Some(index) =
+                        pointer_row_hit(&self.attachment_draft.hit_regions, mouse.column, mouse.row)
+                    {
+                        self.attachment_draft.selected = index;
+                        return self.run_action(&Action::RemoveAttachment, 1);
                     }
                 }
                 MouseEventKind::ScrollUp => {
@@ -1518,6 +1552,9 @@ impl App {
                 Vec::new()
             }
             MouseEventKind::Down(MouseButton::Left) => {
+                if pointer_in_region(self.composer_attachment_region, mouse.column, mouse.row) {
+                    return self.run_action(&Action::Attachments, 1);
+                }
                 if pointer_in_region(self.composer_region, mouse.column, mouse.row) {
                     return self.start_composing();
                 }
@@ -2745,6 +2782,52 @@ impl App {
         self.composer_region = Some(region);
     }
 
+    pub const fn set_composer_attachment_region(&mut self, region: Option<(u16, u16, u16, u16)>) {
+        self.composer_attachment_region = region;
+    }
+
+    pub fn set_status_hit_regions(&mut self, regions: Vec<(u16, u16, u16, StatusAction)>) {
+        self.status_hit_regions = regions;
+    }
+
+    fn run_status_action(&mut self, action: StatusAction) -> Vec<TelegramCommand> {
+        match action {
+            StatusAction::ToggleMode => match self.mode {
+                Mode::Compose => {
+                    self.mode = Mode::Navigate;
+                    self.completion = None;
+                    Vec::new()
+                }
+                Mode::Navigate
+                    if self.focus == Focus::Conversation && self.active_chat_id.is_some() =>
+                {
+                    self.start_composing()
+                }
+                Mode::Navigate => {
+                    self.focus = Focus::Conversation;
+                    self.narrow_conversation = true;
+                    Vec::new()
+                }
+                _ => Vec::new(),
+            },
+            StatusAction::Accounts => self.run_action(&crate::actions::Action::Accounts, 1),
+            StatusAction::Unread => {
+                self.folder_id = crate::folders::Folder::UNREAD_ID;
+                self.selected_chat = 0;
+                self.focus = Focus::Chats;
+                self.mode = Mode::Navigate;
+                self.narrow_conversation = false;
+                Vec::new()
+            }
+            StatusAction::Status => {
+                self.configuration.status_scroll = 0;
+                self.mode = Mode::Status;
+                Vec::new()
+            }
+            StatusAction::Latest => self.run_action(&crate::actions::Action::Latest, 1),
+        }
+    }
+
     #[must_use]
     pub const fn composer_region(&self) -> Option<(u16, u16, u16, u16)> {
         self.composer_region
@@ -3211,6 +3294,14 @@ impl App {
             }
             self.completion = None;
             return self.send_draft(chat_id);
+        }
+        if action == KeyAction::Delete
+            && self
+                .active_draft()
+                .is_some_and(|draft| draft.value().is_empty())
+            && !self.draft_attachments().is_empty()
+        {
+            return self.remove_last_draft_attachment();
         }
         let draft = &mut self.draft_data_mut(chat_id).input;
         match action {
@@ -4063,9 +4154,13 @@ impl App {
                 request_id,
                 path,
                 status: if loading && thumbnail {
-                    "Loading static sticker preview…"
+                    if attachment.kind == crate::model::AttachmentKind::Video {
+                        "正在加载视频封面…"
+                    } else {
+                        "正在加载贴纸预览…"
+                    }
                 } else if loading {
-                    "Loading image…"
+                    "正在加载图片…"
                 } else {
                     ""
                 }
@@ -4132,7 +4227,7 @@ impl App {
             preview.path = None;
             preview.loading = false;
             preview.status = format!(
-                "Preview unavailable · {} retry: {}",
+                "封面/预览不可用 · {} 重试：{}",
                 self.keymap.hint(context, "preview"),
                 sanitize_terminal_line(error)
             );
@@ -8389,7 +8484,7 @@ mod tests {
         .unwrap();
         let error = crate::keymap::Keymap::reload(&path).unwrap_err();
         app.configuration_failed(&error.to_string());
-        assert_eq!(app.keymap.ghost_text, "{send} 发送 · {stickers} 贴纸");
+        assert_eq!(app.keymap.ghost_text, "{send} 发送 · {cancel} 退出");
         fs::write(&path, "return {nerd_font=true, ghost_text='new', statusline={right={'dc'}}, notifications={enabled=false}}").unwrap();
         app.install_configuration(crate::keymap::Keymap::reload(&path).unwrap());
         assert!(app.keymap.nerd_font);
@@ -11348,5 +11443,36 @@ mod tests {
         app.handle_key(&KeyEvent::new(KeyCode::Escape, Modifiers::empty()));
         assert!(app.text_view.is_none());
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn draft_attachments_can_be_removed_from_the_composer() {
+        let mut app = ready_app();
+        open_first(&mut app);
+        app.start_composing();
+        let attachment = crate::staging::Attachment {
+            path: std::path::PathBuf::from("/tmp/termgram-draft"),
+            size: 1,
+            digest: [0; 32],
+            photo_supported: false,
+            as_photo: false,
+            owned: false,
+            lease: None,
+        };
+        let chat = app.active_chat_id.expect("chat");
+        app.draft_data_mut(chat)
+            .attachments
+            .push(attachment.clone());
+        assert!(!app.draft_attachments().is_empty());
+        app.handle_action(KeyAction::Delete);
+        assert!(app.draft_attachments().is_empty());
+
+        app.draft_data_mut(chat).attachments.push(attachment);
+        app.draft_data_mut(chat).input.insert_str("文字");
+        app.handle_action(KeyAction::Delete);
+        assert_eq!(app.draft_data_mut(chat).input.value(), "文字");
+        assert!(!app.draft_attachments().is_empty());
+        app.run_action(&crate::actions::Action::RemoveAttachment, 1);
+        assert!(app.draft_attachments().is_empty());
     }
 }

@@ -113,14 +113,23 @@ impl Attachment {
         })
     }
 
-    /// Telegram supplies raster thumbnails for animated/vector stickers.
+    /// Telegram supplies raster thumbnails for animated/vector stickers and
+    /// a poster frame for videos.
     #[must_use]
     pub fn preview_uses_thumbnail(&self) -> bool {
-        self.kind == AttachmentKind::Sticker
-            && matches!(
-                self.mime_type.as_deref(),
-                Some("application/x-tgsticker" | "video/webm")
-            )
+        self.kind == AttachmentKind::Video
+            || (self.kind == AttachmentKind::Sticker
+                && matches!(
+                    self.mime_type.as_deref(),
+                    Some("application/x-tgsticker" | "video/webm")
+                ))
+    }
+
+    /// Videos can show Telegram's poster frame inline without downloading the
+    /// whole file.
+    #[must_use]
+    pub fn supports_inline_poster(&self) -> bool {
+        self.kind == AttachmentKind::Video
     }
 
     /// A safe display name and download-file hint.

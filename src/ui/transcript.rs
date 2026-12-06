@@ -225,6 +225,26 @@ fn author_color(message: &Message) -> Color {
     PALETTE[usize::try_from(hash.finish() % 6).unwrap_or_default()]
 }
 
+fn compact_link(label: &str, url: &str) -> String {
+    let Ok(parsed) = url::Url::parse(url) else {
+        return format!("↗ {url}");
+    };
+    let host = parsed.host_str().unwrap_or("");
+    if label != url && !label.is_empty() {
+        return format!("↗ {label} → {host}");
+    }
+    let mut path = parsed.path().trim_end_matches('/').to_owned();
+    if path.len() > 48 {
+        path.truncate(47);
+        path.push('…');
+    }
+    if path.is_empty() {
+        format!("↗ {host}")
+    } else {
+        format!("↗ {host}{path}")
+    }
+}
+
 fn attachment_label(attachment: &Attachment, icons: Icons) -> String {
     if attachment.kind == AttachmentKind::Sticker {
         return format!(
@@ -272,11 +292,7 @@ fn append_message_actions(
         else {
             continue;
         };
-        let label = if link.label == link.url {
-            format!("↗ {}", link.url)
-        } else {
-            format!("↗ {} → {}", link.label, link.url)
-        };
+        let label = compact_link(&link.label, &link.url);
         push_action_lines(
             result,
             &mut action_rows,

@@ -121,7 +121,7 @@ impl Default for Keymap {
             attachments: crate::staging::Configuration::default(),
             notifications: crate::notifications::Configuration::default(),
             presence: crate::presence::Configuration::default(),
-            ghost_text: "{send} 发送 · {stickers} 贴纸".to_owned(),
+            ghost_text: "{send} 发送 · {cancel} 退出".to_owned(),
             nerd_font: false,
             pending: Vec::new(),
             count: 0,
@@ -277,6 +277,8 @@ impl Default for Keymap {
                 Context::Compose,
                 &[
                     ("<C-o>", "attachments"),
+                    ("<A-Backspace>", "remove_attachment"),
+                    ("<A-Delete>", "remove_attachment"),
                     ("<C-t>", "stickers"),
                     ("<Enter>", "send"),
                     ("<S-Enter>", "newline"),
@@ -642,6 +644,13 @@ impl Keymap {
         };
         if let Some(text) = configuration.ghost_text {
             keymap.ghost_text = text;
+        }
+        // The released example and older Chinese default were much noisier.
+        if matches!(
+            keymap.ghost_text.as_str(),
+            "{send} to send · {stickers} for stickers" | "{send} 发送 · {stickers} 贴纸"
+        ) {
+            keymap.ghost_text = "{send} 发送 · {cancel} 退出".to_owned();
         }
         for binding in configuration.keymap {
             keymap.insert(binding)?;

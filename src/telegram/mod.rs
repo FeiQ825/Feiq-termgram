@@ -2467,7 +2467,7 @@ async fn download_preview_thumbnail(
         .filter(|thumb| !matches!(thumb, PhotoSize::Empty(_) | PhotoSize::Path(_)))
         .filter(|thumb| thumb.size() > 0)
         .max_by_key(PhotoSize::size)
-        .context("Telegram did not provide a static thumbnail for this sticker")?;
+        .context("Telegram 没有为这个附件提供封面缩略图")?;
     let partial = media_cache::temporary(directory.clone()).await?;
     client
         .download_media(&thumbnail, partial.as_ref() as &Path)

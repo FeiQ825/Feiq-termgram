@@ -125,7 +125,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         )
     } else {
         format!(
-            "{} add · {} paste · {} photo/file · {} remove · {} preview · {} caption · {} help",
+            "{} 添加 · {} 粘贴 · {} 图片/文件 · {} 移除 · {} 预览 · {} 说明 · {} 帮助",
             hint("attach"),
             hint("paste_clipboard"),
             hint("attachment_format"),
@@ -147,24 +147,27 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     );
 }
 
-pub(super) fn composer_summary(frame: &mut Frame<'_>, inner: Rect, app: &AppState) -> Rect {
+pub(super) fn composer_summary(frame: &mut Frame<'_>, inner: Rect, app: &mut AppState) -> Rect {
     if app.preparing_attachments() || !app.draft_attachments().is_empty() {
         let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(inner);
         let label = if app.preparing_attachments() {
             "正在准备附件…".to_owned()
         } else {
-            format!(
-                "{} 附件 · {} 查看",
-                app.draft_attachments().len(),
-                app.keymap.hint(Context::Compose, "attachments")
-            )
+            format!("{} 附件 · 点击管理", app.draft_attachments().len())
         };
         frame.render_widget(
             Paragraph::new(label).style(Style::default().fg(ACCENT)),
             rows[0],
         );
+        app.set_composer_attachment_region(Some((
+            rows[0].x,
+            rows[0].right(),
+            rows[0].y,
+            rows[0].bottom(),
+        )));
         rows[1]
     } else {
+        app.set_composer_attachment_region(None);
         inner
     }
 }
