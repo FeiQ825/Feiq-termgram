@@ -162,12 +162,17 @@ impl Photo {
     }
 
     /// The globally unique identifier for this media, as seen by any account.
+    ///
+    /// `photo` is an optional field in the schema, and Telegram does send photo
+    /// media without it. Such media has no identifier, so `0` is returned instead
+    /// of panicking (which aborts clients built with `panic = "abort"`).
     pub fn id(&self) -> i64 {
         use tl::enums::Photo as P;
 
-        match self.raw.photo.as_ref().unwrap() {
-            P::Empty(photo) => photo.id,
-            P::Photo(photo) => photo.id,
+        match self.raw.photo.as_ref() {
+            Some(P::Empty(photo)) => photo.id,
+            Some(P::Photo(photo)) => photo.id,
+            None => 0,
         }
     }
 
@@ -276,12 +281,16 @@ impl Document {
     }
 
     /// The globally unique identifier for this media, as seen by any account.
+    ///
+    /// `document` is an optional field in the schema. Such media has no
+    /// identifier, so `0` is returned instead of panicking.
     pub fn id(&self) -> i64 {
         use tl::enums::Document as D;
 
-        match self.raw.document.as_ref().unwrap() {
-            D::Empty(document) => document.id,
-            D::Document(document) => document.id,
+        match self.raw.document.as_ref() {
+            Some(D::Empty(document)) => document.id,
+            Some(D::Document(document)) => document.id,
+            None => 0,
         }
     }
 
@@ -295,12 +304,12 @@ impl Document {
     pub fn name(&self) -> Option<&str> {
         use tl::enums::Document as D;
 
-        match self.raw.document.as_ref().unwrap() {
-            D::Empty(_) => None,
-            D::Document(document) => document.attributes.iter().find_map(|attr| match attr {
+        match self.raw.document.as_ref() {
+            Some(D::Document(document)) => document.attributes.iter().find_map(|attr| match attr {
                 tl::enums::DocumentAttribute::Filename(attr) => Some(attr.file_name.as_ref()),
                 _ => None,
             }),
+            _ => None,
         }
     }
 

@@ -3191,7 +3191,10 @@ fn message_preview_with_media(text: &str, media: Option<&Media>) -> String {
 fn attachment_from_media(media: &Media) -> Option<Attachment> {
     match media {
         Media::Photo(photo) => Some(Attachment {
-            source_id: Some(photo.id()),
+            // `photo` is optional in the schema and Telegram does send photo media
+            // without it. There is nothing to download then, and the SDK would
+            // previously abort the whole client while asking for its id.
+            source_id: photo.raw.photo.as_ref().map(|_| photo.id()),
             kind: AttachmentKind::Photo,
             file_name: Some("photo.jpg".to_owned()),
             mime_type: Some("image/jpeg".to_owned()),
@@ -3206,7 +3209,7 @@ fn attachment_from_media(media: &Media) -> Option<Attachment> {
                 _ => AttachmentKind::File,
             };
             Some(Attachment {
-                source_id: Some(document.id()),
+                source_id: document.raw.document.as_ref().map(|_| document.id()),
                 kind,
                 file_name: safe_media_name(document.name()),
                 mime_type,
@@ -3215,7 +3218,12 @@ fn attachment_from_media(media: &Media) -> Option<Attachment> {
             })
         }
         Media::Sticker(sticker) => Some(Attachment {
-            source_id: Some(sticker.document.id()),
+            source_id: sticker
+                .document
+                .raw
+                .document
+                .as_ref()
+                .map(|_| sticker.document.id()),
             kind: AttachmentKind::Sticker,
             file_name: safe_media_name(sticker.document.name())
                 .or_else(|| Some(default_sticker_name(sticker.document.mime_type()).to_owned())),
@@ -3286,12 +3294,50 @@ mod tests {
     use super::{
         AuthInterruption, DEFAULT_QR_REFRESH_DELAY, MESSAGE_SENDER_CACHE_LIMIT,
         MIN_QR_REFRESH_DELAY, TRANSIENT_SENDER_NAME_LIMIT, TelegramLink,
-        UNRESOLVED_REFRESH_COOLDOWN, WorkerCache, advance_dialog_watermark, base64_url_no_pad,
-        begin_unresolved_refresh, cache_message_sender, cache_sender_name, cache_username,
-        contains_login_token_update, hydrate_reply_sender, normalize_message_url,
+        UNRESOLVED_REFRESH_COOLDOWN, WorkerCache, advance_dialog_watermark, attachment_from_media,
+        base64_url_no_pad, begin_unresolved_refresh, cache_message_sender, cache_sender_name,
+        cache_username, contains_login_token_update, hydrate_reply_sender, normalize_message_url,
         parse_telegram_link, qr_login_url, qr_refresh_delay, reconcile_dialog_snapshot,
         sanitize_download_name, take_auth_interruption, username_or_sender, utf16_entity_text,
     };
+
+    #[test]
+    fn attachment_without_photo_or_document_has_no_source() {
+        use grammers_client::media::{Document, Media, Photo};
+
+        // `photo` and `document` are optional in the schema, and Telegram does
+        // send media without them. Asking such media for its id used to abort
+        // the whole client.
+        let photo = Photo::from_raw_media(tl::types::MessageMediaPhoto {
+            spoiler: false,
+            photo: None,
+            ttl_seconds: None,
+            live_photo: false,
+            video: None,
+        });
+        assert_eq!(photo.id(), 0);
+        let attachment = attachment_from_media(&Media::Photo(photo)).expect("photo attachment");
+        assert_eq!(attachment.source_id, None);
+        assert_eq!(attachment.size, None);
+
+        let document = Document::from_raw_media(tl::types::MessageMediaDocument {
+            nopremium: false,
+            spoiler: false,
+            video: false,
+            round: false,
+            voice: false,
+            document: None,
+            alt_documents: None,
+            video_cover: None,
+            video_timestamp: None,
+            ttl_seconds: None,
+        });
+        assert_eq!(document.id(), 0);
+        assert_eq!(document.name(), None);
+        let attachment =
+            attachment_from_media(&Media::Document(document)).expect("file attachment");
+        assert_eq!(attachment.source_id, None);
+    }
 
     #[test]
     fn qr_login_url_uses_unpadded_url_safe_base64() {
