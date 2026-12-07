@@ -12,7 +12,10 @@ unread counters and folder membership are preserved.
 Remote resolution starts only after Enter and has a timeout; typing never sends
 lookup requests. Starting to compose or opening another chat cancels the pending
 navigation, and superseded results cannot change your view. Cached chats can be
-opened offline. Broadcast channels remain unsupported in this revision.
+opened offline. Broadcast channels appear in the chat list and categories;
+channel posts are readable, a composer appears when the account has posting
+rights, and posts with a linked discussion group expose their comments through
+the context menu or `g c`.
 
 ## Preview and join an invitation
 
@@ -29,8 +32,7 @@ Admin approval remains “request submitted” until approved. Closing during
 submission keeps the request running and reports its result without changing
 your view. If confirmation fails or times out, reopen the invitation to check
 current membership before trying again. Expired/revoked links report Telegram's
-error; paid subscriptions, broadcast channels and bot verification require the
-official client. Invite hashes are excluded from request logs and are not written
+error; paid subscriptions and bot verification require the official client. Invite hashes are excluded from request logs and are not written
 to preferences or disk command history.
 
 ## Inspect details and sending restrictions

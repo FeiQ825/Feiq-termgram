@@ -1,12 +1,13 @@
-# Commands
+# Command palette
 
 [简体中文](../zh-CN/Commands.md) · [Guide](Home.md)
 
-Press `:` while navigating chats or a conversation. The bottom command line
-shows available commands, their descriptions, argument usage and effective
-shortcuts. Unavailable actions explain the missing selection or connection.
-The header identifies the account and target captured when commands opened.
-Typing `:` in a composer, search, filter or login field inserts ordinary text.
+Press `Ctrl-P` (or `:`) while navigating chats or a conversation. The bottom
+command line shows available commands, their descriptions, argument usage and
+effective shortcuts. Unavailable actions explain the missing selection or
+connection. The header identifies the account and target captured when commands
+opened. In a composer, `:` remains ordinary text and `Ctrl-P` still completes the
+previous candidate; neither opens the palette.
 
 | Key | Behavior |
 | --- | --- |

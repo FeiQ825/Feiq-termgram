@@ -2,9 +2,13 @@
 
 [English](../en/Getting-Started.md) · [指南首页](Home.md)
 
-## 安装发行版
+> **Feiq 分支说明**：本仓库是个人分支，不发布预编译安装包。下面的上游安装器安装的是
+> 官方 Termgram，不包含本分支的中文界面、频道评论等改动。要使用本分支，请直接阅读
+> “使用 Cargo 从源码安装”，并使用本仓库的 Git 地址。
 
-提供 Linux x86_64/ARM64、macOS Intel/Apple silicon、Windows x64/ARM64 原生构建。
+## 安装上游发行版（可选）
+
+上游提供 Linux x86_64/ARM64、macOS Intel/Apple silicon、Windows x64/ARM64 原生构建。
 Linux/macOS 需要 Bash、`curl`、`tar`，以及 `sha256sum` 或 `shasum`；Windows 需要
 PowerShell 5.1 或更高版本。终端至少 40 × 10，建议使用 80 × 24 或更大窗口。
 
@@ -83,7 +87,7 @@ rustup toolchain install 1.98.0 --profile minimal
 以下命令可直接用于 Bash、Zsh 和 PowerShell：
 
 ```sh
-cargo +1.98.0 install --locked --git https://github.com/iebb/termgram --bin tg termgram
+cargo +1.98.0 install --locked --git https://github.com/FeiQ825/Feiq-termgram --bin tg termgram
 ```
 
 它安装仓库默认分支；再次执行即可升级到该分支的最新源码。`+1.98.0` 明确选择编译器，
@@ -141,8 +145,8 @@ tg
 开发时克隆仓库，可把 `.env.example` 复制为 `.env` 设置运行时凭据，再安装当前源码：
 
 ```sh
-git clone https://github.com/iebb/termgram.git
-cd termgram
+git clone https://github.com/FeiQ825/Feiq-termgram.git
+cd Feiq-termgram
 cargo install --locked --path . --bin tg
 ```
 

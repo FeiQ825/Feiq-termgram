@@ -242,10 +242,10 @@ binding can become visible again.
 Use [Keybindings](Keybindings.md) for defaults and [Appearance](Appearance.md)
 for the `colors` table and the precedence of in-app overrides.
 
-The `command` action opens the [command line](Commands.md) in navigation. Its
+The `command` action opens the [command palette](Commands.md) in navigation. Its
 `command` context can rebind `complete_next`, `complete_previous`,
 `history_previous`, `history_next`, `open`, `cancel` and input editing actions.
-Ctrl-C cancels command entry by default; it still quits in other contexts.
+Ctrl-C cancels the command palette by default; it still quits in other contexts.
 
 ## Attachment input
 

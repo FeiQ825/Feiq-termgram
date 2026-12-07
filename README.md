@@ -1,114 +1,102 @@
-# Termgram
+# Feiq-termgram
 
-A keyboard-first Telegram client for the terminal, built with Rust, Grammers and
-Ratatui. Read direct messages and groups, navigate with Vim-style keys, and keep
-your configuration in Lua.
+用 Rust、Grammers 和 Ratatui 构建的终端 Telegram 客户端，基于
+[iebb/termgram](https://github.com/iebb/termgram) 的个人分支。保留原版的键盘操作、
+本地缓存与 Lua 配置，并加入简体中文界面、聊天分类、广播频道、频道评论、独立设置页、
+全屏输入和更完整的鼠标交互。
 
-Termgram opens cached conversations immediately and synchronizes in the
-background. It supports Telegram folders, local regex search, per-chat colors,
-inline media previews, and file-manager reveal. This is an unofficial client;
-broadcast channels and secret chats are outside its current scope.
+> 这是非官方客户端。本分支不发布预编译安装包；上游的 Homebrew、Scoop 和安装脚本
+> 安装的是上游版本，不包含这里的改动。请按下面的源码步骤构建本分支。
 
-**[English guide](docs/wiki/en/Home.md) · [简体中文指南](docs/wiki/zh-CN/Home.md)**
+**[构建](#构建) · [功能](#本分支功能) · [文档](#文档) · [开发](#开发)**
 
-Documentation follows the source revision you are reading. Features on an open
-PR branch may not yet be in the latest release.
+## 本分支功能
 
-## Get started
+- **中文界面**：聊天列表、状态栏、设置、帮助、命令面板、右键菜单和错误提示均为中文。
+- **聊天分类**：顶部显示“全部、未读、私聊、群组、频道”，并保留 Telegram 自定义文件夹；
+  可鼠标点击，也可用左右键或 `[` / `]` 切换，`g 1` 到 `g 5` 直达内置分类。
+- **广播频道**：频道会出现在聊天列表和文件夹中；无发言权限时显示只读提示，管理员可发送。
+  频道帖子可通过右键菜单或 `g c` 打开评论区。
+- **消息显示**：连续消息分组、图片/视频/音频/文件卡片、视频封面、链接卡片和彩色聊天标识。
+- **已读状态**：私聊中显示送达与已读标记，并同步其他客户端产生的已读回执。
+- **鼠标与右键**：点击聊天、消息、附件、状态栏和分类标签；右键消息或聊天打开上下文菜单，
+  可回复、复制、转发、置顶、删除、打开评论区和清理附件。
+- **独立设置页**：更新检查、发行通道、下载行为、消息编号、图片显示、通知、在线状态、
+  侧栏宽度、账号、代理、连接状态、帮助和缓存清理。
+- **全屏输入**：按 `Alt-Enter` 或点击“⤢ 全屏”，在同一页面编辑正文、管理附件并预览图片；
+  `Esc` 收起。输入框为空时按 `Delete`，或按 `Alt-Backspace` / `Alt-Delete` 移除最后一个附件。
+- **命令面板**：在聊天列表或会话中按 `Ctrl-P`（`:` 也可）打开，支持补全、历史和说明。
+- **文本附件**：文本文件可直接在终端内打开阅读，无需外部程序。
+- **稳定性**：媒体预览、下载路径、失败重试和延迟打开队列都有上限；外部打开程序会在后台回收。
 
-Homebrew (macOS / Linux):
+## 构建
 
-```sh
-brew tap iebb/termgram https://github.com/iebb/termgram.git
-brew install iebb/termgram/termgram
-```
+需要 Rust 1.98、Git 和平台原生构建工具。Lua 与 SQLite 随程序编译，无需单独安装。
 
-This installs the prebuilt stable release for your platform as the `tg` command
-with SHA-256 verification. For the latest published prerelease instead:
-
-```sh
-brew install iebb/termgram/termgram-pre
-```
-
-On macOS, the prerelease is also available as the cask
-`brew install iebb/termgram/termgram@pre`, which installs the same `tg`
-executable and conflicts with the formulae.
-
-The [Homebrew formula](Formula/termgram.rb) lives in this repository. No
-separate tap repository or Rust compiler is needed. Update with `brew update`
-followed by `brew upgrade iebb/termgram/termgram`; uninstall with
-`brew uninstall termgram`. If you previously installed `tg` manually, check
-`which tg`: a copy in `~/bin` or `~/.local/bin` may take precedence in `PATH`.
-`termgram` and `termgram-pre` conflict because both install the `tg` executable.
-`termgram-pre` is regenerated automatically after each prerelease; upgrade it
-with `brew upgrade termgram-pre` instead of `tg update`.
-
-Scoop (64-bit / ARM64 Windows):
-
-```powershell
-scoop bucket add termgram https://github.com/iebb/termgram.git
-scoop install termgram
-```
-
-The [Scoop manifest](bucket/termgram.json) lives in this repository and installs
-the prebuilt stable release for your Windows architecture as the `tg` command
-with SHA-256 verification. No separate bucket repository or Rust compiler is
-needed. Update with `scoop update` followed by `scoop update termgram`;
-uninstall with `scoop uninstall termgram`.
-
-Standalone installer (Linux / macOS):
+1. 在 [my.telegram.org/apps](https://my.telegram.org/apps) 创建应用，取得 API ID 和 API Hash。
+2. 克隆并配置凭据：
 
 ```sh
-curl --proto '=https' --tlsv1.2 -sSfL \
-  https://github.com/iebb/termgram/releases/latest/download/install.sh | bash
+git clone https://github.com/FeiQ825/Feiq-termgram.git
+cd Feiq-termgram
+cp .env.example .env
+# 编辑 .env，填入 TELEGRAM_API_ID 和 TELEGRAM_API_HASH
 ```
 
-It verifies the release checksums and installs the `tg` executable into
-`~/.local/bin` by default.
-
-Windows PowerShell:
-
-```powershell
-$installer = Invoke-RestMethod 'https://github.com/iebb/termgram/releases/latest/download/install.ps1'
-& ([scriptblock]::Create([string]$installer))
-```
-
-It verifies the release checksums and installs the `tg` executable
-(`tg.exe`) under `%LOCALAPPDATA%\Programs\Termgram\bin` by default.
-
-From source on any supported platform, with Rust 1.98.0 and native build tools:
+3. 构建并运行：
 
 ```sh
-cargo +1.98.0 install --locked --git https://github.com/iebb/termgram --bin tg termgram
+cargo +1.98.0 build --release --locked --bin tg
+./target/release/tg
 ```
 
-Run `tg`, sign in with your phone or press Tab for QR login. Open a chat with
-Enter, press `i` to compose, and `?` for help. Repeat the Cargo command to update
-a source install; use `tg update` for standalone release binaries. Use
-`brew upgrade iebb/termgram/termgram` (or `termgram-pre` for prereleases) for
-Homebrew installations and
-`scoop update termgram` for Scoop installations so the package manager can
-track the installed version.
+macOS 需要 Xcode Command Line Tools（`xcode-select --install`）；Debian/Ubuntu 需要
+`build-essential` 和 `git`。Windows 使用对应的 MSVC 构建工具，产物为
+`target\release\tg.exe`。
 
-Releases support Linux x86_64/ARM64, macOS Intel/Apple silicon, and Windows
-x64/ARM64. See [installation and source builds](docs/wiki/en/Getting-Started.md)
-for prerequisites, installer options, and Telegram API credentials.
+`.env` 在运行时从当前目录读取；也可以直接设置同名环境变量。不要把 `.env` 或会话数据库
+提交到仓库。
 
-## Development
+## 安装到固定位置
 
-Rust 1.98 is pinned in `rust-toolchain.toml`. Create Telegram application
-credentials at [my.telegram.org/apps](https://my.telegram.org/apps), copy
-`.env.example` to `.env`, and fill in your API ID and hash.
+构建完成后可以把二进制复制到自己的目录：
 
 ```sh
-cargo run --release
+install -m 755 target/release/tg "$HOME/.local/bin/tg"
+```
+
+之后在包含 `.env` 的目录运行，或用环境变量提供 `TELEGRAM_API_ID` 和
+`TELEGRAM_API_HASH`。本机若已有启动脚本，直接把新二进制覆盖到脚本使用的位置即可。
+
+## 更新
+
+```sh
+git pull --ff-only
+cargo +1.98.0 build --release --locked --bin tg
+```
+
+版本号由第一父提交数量生成，可用 `tg --version` 查看当前构建号和提交。
+
+## 文档
+
+- [简体中文指南](docs/wiki/zh-CN/Home.md)
+- [English guide](docs/wiki/en/Home.md)
+- [开发与架构](docs/wiki/en/Development.md)
+- [Wiki 源文件维护](docs/wiki/README.md)
+
+文档跟随源码版本。界面里的 `?` 帮助会显示当前 Lua 配置实际生效的快捷键。
+
+## 开发
+
+```sh
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-targets --all-features
 ```
 
-See [development and architecture](docs/wiki/en/Development.md),
-[engineering principles](AGENTS.md), and [upstream provenance](vendor/README.md).
-The [Wiki source](docs/wiki/README.md) is reviewed alongside code changes and
-provides English and Simplified Chinese pages. Local working plans live in the
-Git-ignored `dev-notes/` directory.
+上游来源与第三方代码说明见 [vendor/README.md](vendor/README.md)。
+
+## 上游与许可
+
+本项目基于 [iebb/termgram](https://github.com/iebb/termgram)，沿用其 MIT 许可。
+Telegram 是 Telegram FZ-LLC 的商标；本项目与 Telegram 官方无关。

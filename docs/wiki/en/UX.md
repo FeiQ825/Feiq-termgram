@@ -29,7 +29,7 @@ Telegram's unread reminder, shown as a colored dot when there is no actual
 unread count. It does not change receipts already sent to other participants.
 Reopening and displaying that chat clears the reminder; ordinary visible-message
 receipts remain bounded. Commands retain the selected chat even if the list
-reorders while the command line is open.
+reorders while the command palette is open.
 
 `[`/`]` in the list switch [folders](Folders.md). `/` filters titles in that
 folder. A [configured chat alias](Configuration.md) opens a stable Telegram ID
@@ -47,10 +47,13 @@ Optional Ping/DC diagnostics and reading position are configured in
 [Lua](Configuration.md). Long errors expand above the bar so their cause remains
 readable without replacing the current mode.
 
-Author, reply, body and media have separate visual rows. The current message
-and its active action have distinct markers. Full author names wrap. Messages
-have alternating backgrounds and no empty separator row by default; time, optional
-IDs, delivery and media state are shown in the bottom bar.
+Author, reply, body and media have separate visual rows. Consecutive messages
+from the same sender within a short window are grouped under one header. The
+current message and its active action have distinct markers. Full author names
+wrap. Messages have alternating backgrounds and no empty separator row by
+default; time, optional IDs, delivery and media state are shown in the bottom
+bar. Photos, videos, audio and files use cards; videos show a poster frame and
+links get their own actionable row.
 
 ## Read formatted messages
 
@@ -91,6 +94,12 @@ popup listing the chat's bot commands and members. Tab and the arrow keys cycle
 candidates, Enter accepts the highlighted row, and Esc dismisses the popup.
 Ctrl-T opens the [sticker panel](Stickers.md) for Recent, Favorites and
 installed sets; sending a sticker keeps the draft text and honors the reply.
+Press `Alt-Enter` or click “⤢ 全屏” at the top-right of the composer for a
+fullscreen editor that shows the draft, attachment list and image previews on
+one page; `Esc` collapses it and keeps the draft. With an empty composer,
+`Delete` removes the last attachment; `Alt-Backspace` / `Alt-Delete` do the same.
+Use the attachment list to remove a specific item with the mouse or `d` /
+`Delete`.
 Each chat has its own local draft, including its text, reply target and cursor.
 Esc, account switches and normal restarts preserve it. Drafts are keyed by the
 Telegram user identity, so reusing a local account slot does not expose another
@@ -164,7 +173,9 @@ Select a delivered message and use `y` or `:copy` / `:copy text` for its text or
 caption, without sender labels or timestamps. `Y` / `:copy link` asks Telegram for
 its message link, including a topic/thread when available. Links are available
 for supergroups/channels, including members-only private links; ordinary private
-chats and basic groups have no exportable message link.
+chats and basic groups have no exportable message link. Channel posts with a
+linked discussion group open their comments with `g c` or the context menu item
+“打开评论区”.
 
 Copy checks the latest message and chat permissions online. Protected text is
 not copied; empty text and unavailable messages leave the clipboard unchanged.
@@ -222,22 +233,27 @@ Click media to select it, then `o` for a larger preview or `i` to reply. Use
 URL entities appear as selectable link rows, including hidden-text links.
 Public `t.me`, `telegram.me`, and `tg://resolve` chat/message links open in-app;
 private `t.me/c` and `tg://privatepost` links work for known groups. Other HTTP(S)
-links open through the operating system. Invite links show a [confirmation preview](Chats.md); broadcast-channel links
-remain unsupported. URL, web-view, callback and game bot buttons are supported;
+links open through the operating system. Invite links show a [confirmation preview](Chats.md); broadcast-channel and channel-post links open
+directly. URL, web-view, callback and game bot buttons are supported;
 payment, password-gated, contact/location and peer-selection buttons identify
 that a graphical client is required.
 
 Mouse support is optional: click a chat to open it, click a message or action to
-select it, right-click a message to reply, and scroll the pane under the pointer.
-Clicking the chat list or timeline leaves input mode and keeps the draft. Settings/account rows are also
-clickable. Keyboard equivalents remain available.
+select it, right-click a message or chat for a context menu (reply, copy,
+forward, pin, delete, open comments, chat details and attachment cleanup), and
+scroll the pane under the pointer. Clicking the chat list or timeline leaves
+input mode and keeps the draft. Settings/account rows, category tabs and
+statusline segments are also clickable. Keyboard equivalents remain available.
 
 ## Settings and accounts
 
-`s` opens automatic update checks, release channel, Enter download behavior,
-and message IDs in the bottom bar. `c` and `C` open [color pickers](Appearance.md).
-These persist without rewriting Lua. Esc dismisses an overlay, returning focus
-to the previous view. `?` shows effective bindings instead of a static cheat sheet.
+`s` opens a dedicated settings page with update checks, release channel,
+post-download behavior, message IDs, inline images, desktop notifications,
+online status, sidebar width, accounts, proxy, connection status, help, clearing
+all media, clearing the current chat's media, and opening the data directory.
+Use Up/Down to select, Enter to run or toggle, and Esc to close. These persist
+without rewriting Lua. `c` and `C` open [color pickers](Appearance.md). `?`
+shows effective bindings instead of a static cheat sheet.
 
 `a` opens the account picker; select an account or its add row and press Enter.
 F2 cycles existing slots and F3 adds a slot, up to eight. Only the active account

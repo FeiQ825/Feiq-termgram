@@ -2,9 +2,15 @@
 
 [简体中文](../zh-CN/Getting-Started.md) · [Guide](Home.md)
 
-## Install a release
+> **Feiq fork:** this repository is a personal fork and does not publish
+> prebuilt packages. The upstream installers below install official Termgram
+> without this fork's Chinese interface, channel comments and other changes.
+> To use this fork, follow “Install from source with Cargo” and use this
+> repository's Git URL.
 
-Native releases cover Linux x86_64/ARM64, macOS Intel/Apple silicon, and Windows
+## Install an upstream release (optional)
+
+Upstream releases cover Linux x86_64/ARM64, macOS Intel/Apple silicon, and Windows
 x64/ARM64. Linux/macOS need Bash, `curl`, `tar`, and `sha256sum` or `shasum`.
 Windows needs PowerShell 5.1 or newer. Use a terminal with at least 40 × 10 cells;
 80 × 24 or larger is more comfortable.
@@ -95,7 +101,7 @@ rustup toolchain install 1.98.0 --profile minimal
 This single command works in Bash, Zsh and PowerShell:
 
 ```sh
-cargo +1.98.0 install --locked --git https://github.com/iebb/termgram --bin tg termgram
+cargo +1.98.0 install --locked --git https://github.com/FeiQ825/Feiq-termgram --bin tg termgram
 ```
 
 It installs the repository's default branch. Repeat it to update to the latest
@@ -166,8 +172,8 @@ For development, clone the repository and optionally copy `.env.example` to
 `.env` for runtime credentials, then install the checkout:
 
 ```sh
-git clone https://github.com/iebb/termgram.git
-cd termgram
+git clone https://github.com/FeiQ825/Feiq-termgram.git
+cd Feiq-termgram
 cargo install --locked --path . --bin tg
 ```
 

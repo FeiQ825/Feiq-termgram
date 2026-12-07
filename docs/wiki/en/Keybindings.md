@@ -29,7 +29,8 @@ pane or overlay, so ordinary letters in an editor remain text.
 | Chats | PageDown/PageUp | Move ten chats |
 | Chats | / | Filter titles in this folder |
 | Chats | Ctrl-F | Open local regex search |
-| Chats | [ / ] | Previous / next Telegram folder |
+| Chats | Left/Right or [ / ] | Previous / next chat category (built-in views and Telegram folders) |
+| Chats / Conversation | g 1 to g 5 | All / Unread / Direct / Groups / Channels |
 | Chats | c / C | Chat / folder color picker |
 | Chats | p | Pin/unpin in the current folder |
 | Chats | Ctrl-K / Ctrl-J | Move a pinned chat up/down |
@@ -48,6 +49,7 @@ pane or overlay, so ordinary letters in an editor remain text.
 | Conversation | o | Expand selected image or sticker |
 | Conversation | g n / g p | Next / previous actionable item |
 | Conversation | l | Open the selected or first supported link |
+| Conversation | g c | Open comments for the selected channel post |
 | Conversation | O | Reveal attachment in the system file manager |
 | Conversation | / / c | Local regex search / chat color |
 | Conversation | p / P | Pin/unpin selected message / browse pins |
@@ -70,14 +72,19 @@ pane or overlay, so ordinary letters in an editor remain text.
 | Image preview | Esc or q / i / O | Close / reply / reveal original file |
 | Navigation | g i / Ctrl-R | Show chat and folder IDs / refresh lists |
 | Navigation | ? / s / a / q | Help / settings / accounts / quit |
-| Navigation | : | Open the [command line](Commands.md) |
+| Navigation | Ctrl-P or : | Open the [command palette](Commands.md) |
+| Messages / chats | Right-click | Context menu: reply, copy, forward, pin, delete, comments, chat details, cleanup |
+| Category tabs / statusline | Click | Switch category or run the corresponding status action |
+| Composer | Alt-Enter | Enter or collapse fullscreen editing |
+| Composer | Alt-Backspace / Alt-Delete | Remove the last attachment |
+| Composer | Delete with empty text | Remove the last attachment |
 | Commands | Tab/Shift-Tab or Ctrl-N/Ctrl-P | Complete next/previous candidate |
 | Commands | Up/Down | Prefix-matching command history |
 | Commands | Enter / Esc or Ctrl-C | Execute / cancel |
 | Composer | Enter | Send |
 | Composer | Shift-Enter or Ctrl-J | Newline |
 | Composer | Ctrl-T | Open the [sticker panel](Stickers.md) |
-| Composer | Esc | Cancel reply first; then leave with draft kept |
+| Composer | Esc | Collapse fullscreen first, then cancel reply, then leave with draft kept |
 | Sticker panel | hjkl or arrows / Tab or Shift-Tab | Move in the grid / switch section |
 | Sticker panel | Enter or Space / click the selection | Send the selected sticker |
 | Sticker panel | Ctrl-R / Esc or q | Refetch the lists / close |

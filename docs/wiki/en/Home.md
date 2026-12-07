@@ -2,9 +2,11 @@
 
 [简体中文](../zh-CN/Home.md) · [Language selection](../Home.md)
 
-Termgram uses Telegram's MTProto user API to access your direct messages and
-groups. It supports up to eight account slots, with one account connected at a
-time. Cached messages are available while it reconnects.
+Termgram uses Telegram's MTProto user API to access your direct messages, groups
+and broadcast channels. This is the Feiq fork; it adds a Simplified Chinese
+interface, visible chat categories, channel comments, a settings page and a
+fullscreen composer. It supports up to eight account slots, with one account
+connected at a time. Cached messages are available while it reconnects.
 
 | I want to… | Read |
 | --- | --- |
@@ -28,16 +30,20 @@ time. Cached messages are available while it reconnects.
 | Update the app or understand releases | [Updates](Updates.md) |
 | Contribute and maintain the implementation | [Development](Development.md) |
 
-These pages describe their source revision; check the release you installed
-with `tg --version`. The app's `?` help reflects your actual Lua bindings.
-Documentation is available in English and Simplified Chinese; the interface
-currently uses English text, with configurable composer ghost text.
+These pages describe their source revision; check the installed build with
+`tg --version`. The app's `?` help reflects your actual Lua bindings. The
+interface uses Simplified Chinese text; documentation is available in English
+and Simplified Chinese, with configurable composer ghost text.
 
-Broadcast channels, secret chats, calls, stories, GIF pickers,
-server-wide message search, contact management, creating groups and group
-administration are outside this revision’s scope. Forum-topic navigation, cloud
-drafts, simultaneous account connections, durable send queues, albums, scheduled
-or silent sending and typing indicators are also not implemented.
+Secret chats, calls, stories, GIF pickers, server-wide message search, contact
+management, creating groups and group administration are outside this
+revision’s scope. Forum-topic navigation, cloud drafts, simultaneous account
+connections, durable send queues, albums, scheduled or silent sending and typing
+indicators are also not implemented. Broadcast channels are displayed in the
+chat list; a composer appears only when the account has posting rights. Posts
+with a linked discussion group expose their comments through the context menu
+or `g c`.
+
 Message editing, deletion, copying, forwarding, [stickers](Stickers.md) and
 Saved Messages are supported; see [daily workflows](UX.md).
 Folders are created and edited in an official client. Supported messages, links

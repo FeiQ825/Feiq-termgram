@@ -22,8 +22,11 @@ defaults are inherited when the chat has no explicit mute override. Other client
 read notifications update unread-folder membership. `Ctrl-R` refreshes folders
 and conversations if a retry is needed.
 
-Termgram currently exposes people and groups. Broadcast channels remain outside
-its messaging scope, including when they appear in an upstream folder.
+The top of the chat list starts with five built-in views: All, Unread, Direct,
+Groups and Channels. Telegram folders and Archive follow. Switch with Left/Right,
+`[` / `]` or a click on a tab; `g 1` through `g 5` jump directly to the built-in
+views. Broadcast channels appear in Channels and All, and follow server folder
+inclusion rules.
 
 ## Archive
 

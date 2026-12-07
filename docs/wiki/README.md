@@ -26,7 +26,7 @@ To publish the approved source, initialize the Wiki with one page on GitHub if i
 does not already exist, then clone its separate repository:
 
 ```sh
-git clone https://github.com/iebb/termgram.wiki.git ../termgram.wiki
+git clone https://github.com/FeiQ825/Feiq-termgram.wiki.git ../Feiq-termgram.wiki
 python3 scripts/export-wiki.py --output ../termgram.wiki
 git -C ../termgram.wiki diff
 git -C ../termgram.wiki add -- '*.md'
