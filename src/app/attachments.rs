@@ -65,6 +65,11 @@ impl App {
             self.open_download(&path);
             return Vec::new();
         }
+        if self.open_after_download.len() >= 128
+            && let Some(oldest) = self.open_after_download.iter().next().copied()
+        {
+            self.open_after_download.remove(&oldest);
+        }
         self.open_after_download.insert(key);
         self.queue_download(chat_id, message_id, attachment.source_id)
     }
@@ -134,6 +139,11 @@ impl App {
             return Vec::new();
         }
         self.downloaded_attachments.remove(&key);
+        if self.reveal_after_download.len() >= 128
+            && let Some(oldest) = self.reveal_after_download.iter().next().copied()
+        {
+            self.reveal_after_download.remove(&oldest);
+        }
         self.reveal_after_download.insert(key);
         self.queue_download(
             message.chat_id,

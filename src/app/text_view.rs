@@ -37,6 +37,11 @@ impl App {
             self.status_message = Some("附件已不可用".to_owned());
             return Vec::new();
         };
+        if self.view_after_download.len() >= 128
+            && let Some(oldest) = self.view_after_download.iter().next().copied()
+        {
+            self.view_after_download.remove(&oldest);
+        }
         self.view_after_download.insert(key);
         self.queue_download(chat_id, message_id, attachment.source_id)
     }

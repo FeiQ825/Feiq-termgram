@@ -207,27 +207,11 @@ fn header(
             crate::model::Delivery::Failed => " · 失败",
         });
     }
-    let initial = message
-        .sender
-        .chars()
-        .find(|character| !character.is_whitespace())
-        .unwrap_or('?');
-    let avatar = format!(" {initial} ");
-    let label_width = width.saturating_sub(unicode_width::UnicodeWidthStr::width(avatar.as_str()));
-    super::wrapping::ranges(&label, label_width.max(1), true)
+    super::wrapping::ranges(&label, width, true)
         .into_iter()
         .map(|row| {
             let split = message.sender.len().clamp(row.start, row.end);
             let mut spans = vec![gutter(selected)];
-            if row.start == 0 {
-                spans.push(Span::styled(
-                    avatar.clone(),
-                    Style::default()
-                        .fg(Color::Black)
-                        .bg(author_color(message))
-                        .bold(),
-                ));
-            }
             if row.start < split {
                 spans.push(Span::styled(
                     label[row.start..split].to_owned(),

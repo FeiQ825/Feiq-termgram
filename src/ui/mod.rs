@@ -932,6 +932,7 @@ fn render_new_message_badge(frame: &mut Frame<'_>, area: Rect, count: usize) {
 }
 
 fn render_compose_fullscreen(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
+    app.media_slots.clear();
     app.set_composer_region((area.x, area.right(), area.y, area.bottom()));
     app.set_compose_expand_region(None);
     let title = app.active_chat().map_or_else(
@@ -2096,7 +2097,7 @@ mod tests {
             assert!(rows[first + 1].contains("Second author"));
             let y = u16::try_from(first + 1).unwrap();
             assert_ne!(buffer[(3, y)].bg, Color::Reset);
-            assert_eq!(buffer[(20, y)].bg, buffer[(38, y)].bg);
+            assert_eq!(buffer[(3, y)].bg, buffer[(38, y)].bg);
         }
     }
 

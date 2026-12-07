@@ -53,6 +53,8 @@ use crate::{
 const PAGE_STEP: usize = 10;
 const MAX_MESSAGES_PER_CHAT: usize = 160;
 const MAX_CACHED_CHATS: usize = 12;
+const MAX_MEDIA_PREVIEWS: usize = 512;
+const MAX_RETRY_ATTACHMENTS: usize = 128;
 
 type MessageHitRegion = (u16, u16, u16, (i32, Option<usize>));
 
@@ -2284,6 +2286,11 @@ impl App {
                     .and_then(|messages| messages.iter_mut().find(|message| message.id == local_id))
                 {
                     message.delivery = Delivery::Failed;
+                    if self.retry_attachments.len() >= MAX_RETRY_ATTACHMENTS
+                        && let Some(oldest) = self.retry_attachments.keys().next().copied()
+                    {
+                        self.retry_attachments.remove(&oldest);
+                    }
                     self.retry_attachments.insert(
                         (chat_id, local_id),
                         AttachmentRetry {
@@ -2319,6 +2326,7 @@ impl App {
                         })
                 {
                     if !preview.thumbnail {
+                        trim_oldest(&mut self.downloaded_attachments, 512);
                         self.downloaded_attachments
                             .insert((chat_id, message_id), path.clone());
                     }
@@ -2368,6 +2376,7 @@ impl App {
                     return Vec::new();
                 }
                 self.downloading_attachments.remove(&(chat_id, message_id));
+                trim_oldest(&mut self.downloaded_attachments, 512);
                 self.downloaded_attachments
                     .insert((chat_id, message_id), path.clone());
                 if self.view_after_download.remove(&(chat_id, message_id)) {
@@ -4245,6 +4254,17 @@ impl App {
         let request_id = self.next_preview_request_id;
         self.next_preview_request_id = self.next_preview_request_id.wrapping_add(1);
         let loading = path.is_none();
+        if self.media_previews.len() >= MAX_MEDIA_PREVIEWS {
+            let victim = self
+                .media_previews
+                .iter()
+                .find(|(_, preview)| !preview.loading)
+                .map(|(key, _)| *key)
+                .or_else(|| self.media_previews.keys().next().copied());
+            if let Some(victim) = victim {
+                self.media_previews.remove(&victim);
+            }
+        }
         self.media_previews.insert(
             (chat_id, message_id),
             MediaPreview {
@@ -5989,6 +6009,14 @@ fn format_bytes(bytes: u64) -> String {
         format!("{:.0} KB", bytes as f64 / KIB as f64)
     } else {
         format!("{bytes} B")
+    }
+}
+
+fn trim_oldest<K: Ord + Copy, V>(map: &mut BTreeMap<K, V>, limit: usize) {
+    if map.len() >= limit
+        && let Some(oldest) = map.keys().next().copied()
+    {
+        map.remove(&oldest);
     }
 }
 
