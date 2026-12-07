@@ -17,7 +17,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(ACCENT))
-        .title(" 快捷键 ");
+        .title(" 帮助 ");
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     let areas = Layout::vertical([

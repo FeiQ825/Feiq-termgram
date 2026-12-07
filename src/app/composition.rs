@@ -105,6 +105,7 @@ impl App {
         }
         let key = self.draft_key(chat_id);
         self.drafts.entry(key).or_default();
+        self.compose_fullscreen = false;
         self.mode = Mode::Compose;
         self.focus = Focus::Conversation;
         self.narrow_conversation = true;

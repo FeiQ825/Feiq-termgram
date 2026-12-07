@@ -106,11 +106,11 @@ impl App {
 
     #[must_use]
     pub fn help_lines(&self) -> Vec<String> {
-        let mut lines = vec!["Effective shortcuts (including Lua overrides)".to_owned()];
+        let mut lines = vec!["当前生效的快捷键（包含 Lua 覆盖）".to_owned()];
         lines.extend(self.keymap.help());
         lines.extend([
             String::new(),
-            "Commands · type : to browse and complete".to_owned(),
+            "命令 · 按 Ctrl-P 或 : 打开命令面板".to_owned(),
         ]);
         lines.extend(
             crate::commands::COMMANDS

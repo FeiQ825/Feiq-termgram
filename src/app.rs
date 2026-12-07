@@ -386,6 +386,9 @@ pub struct App {
     tab_hit_regions: Vec<(u16, u16, u16, i32)>,
     pub context_menu: Option<context_menu::State>,
     pub text_view: Option<text_view::State>,
+    pub compose_fullscreen: bool,
+    compose_expand_region: Option<(u16, u16, u16, u16)>,
+    fullscreen_attachment_regions: Vec<(u16, u16, u16, usize)>,
     status_hit_regions: Vec<(u16, u16, u16, StatusAction)>,
     chat_back: Vec<ChatId>,
     /// Rendered settings and account rows: x start/end, y, selection index.
@@ -519,6 +522,9 @@ impl Default for App {
             tab_hit_regions: Vec::new(),
             context_menu: None,
             text_view: None,
+            compose_fullscreen: false,
+            compose_expand_region: None,
+            fullscreen_attachment_regions: Vec::new(),
             status_hit_regions: Vec::new(),
             chat_back: Vec::new(),
             settings_hit_regions: Vec::new(),
@@ -899,6 +905,10 @@ impl App {
         if *run == Action::RemoveAttachment && self.mode == Mode::Compose {
             return self.remove_last_draft_attachment();
         }
+        if *run == Action::ExpandCompose && self.mode == Mode::Compose {
+            self.toggle_compose_fullscreen();
+            return Vec::new();
+        }
         if let Some(commands) = self.attachment_binding(run) {
             return commands;
         }
@@ -1269,6 +1279,31 @@ impl App {
         {
             return self.run_status_action(action);
         }
+        if self.compose_fullscreen && self.mode == Mode::Compose {
+            match mouse.kind {
+                MouseEventKind::Down(MouseButton::Left) => {
+                    if let Some(index) = pointer_row_hit(
+                        &self.fullscreen_attachment_regions,
+                        mouse.column,
+                        mouse.row,
+                    ) {
+                        self.attachment_draft.selected = index;
+                    }
+                }
+                MouseEventKind::Down(MouseButton::Right) => {
+                    if let Some(index) = pointer_row_hit(
+                        &self.fullscreen_attachment_regions,
+                        mouse.column,
+                        mouse.row,
+                    ) {
+                        self.attachment_draft.selected = index;
+                        return self.run_action(&Action::RemoveAttachment, 1);
+                    }
+                }
+                _ => {}
+            }
+            return Vec::new();
+        }
         if matches!(self.mode, Mode::Status | Mode::Help) {
             let scroll = if self.mode == Mode::Status {
                 &mut self.configuration.status_scroll
@@ -1556,6 +1591,16 @@ impl App {
             MouseEventKind::Down(MouseButton::Left) => {
                 if pointer_in_region(self.composer_attachment_region, mouse.column, mouse.row) {
                     return self.run_action(&Action::Attachments, 1);
+                }
+                if pointer_in_region(self.compose_expand_region, mouse.column, mouse.row) {
+                    if self.mode != Mode::Compose {
+                        let commands = self.start_composing();
+                        if self.mode != Mode::Compose {
+                            return commands;
+                        }
+                    }
+                    self.toggle_compose_fullscreen();
+                    return Vec::new();
                 }
                 if pointer_in_region(self.composer_region, mouse.column, mouse.row) {
                     return self.start_composing();
@@ -2788,30 +2833,32 @@ impl App {
         self.composer_attachment_region = region;
     }
 
+    pub const fn set_compose_expand_region(&mut self, region: Option<(u16, u16, u16, u16)>) {
+        self.compose_expand_region = region;
+    }
+
+    pub fn set_fullscreen_attachment_regions(&mut self, regions: Vec<(u16, u16, u16, usize)>) {
+        self.fullscreen_attachment_regions = regions;
+    }
+
+    fn toggle_compose_fullscreen(&mut self) {
+        self.compose_fullscreen = !self.compose_fullscreen;
+        self.status_message = None;
+    }
+
     pub fn set_status_hit_regions(&mut self, regions: Vec<(u16, u16, u16, StatusAction)>) {
         self.status_hit_regions = regions;
     }
 
     fn run_status_action(&mut self, action: StatusAction) -> Vec<TelegramCommand> {
         match action {
-            StatusAction::ToggleMode => match self.mode {
-                Mode::Compose => {
-                    self.mode = Mode::Navigate;
-                    self.completion = None;
-                    Vec::new()
-                }
-                Mode::Navigate
-                    if self.focus == Focus::Conversation && self.active_chat_id.is_some() =>
-                {
-                    self.start_composing()
-                }
-                Mode::Navigate => {
-                    self.focus = Focus::Conversation;
-                    self.narrow_conversation = true;
-                    Vec::new()
-                }
-                _ => Vec::new(),
-            },
+            StatusAction::ToggleMode => {
+                self.mode_before_settings = self.mode;
+                self.mode = Mode::Settings;
+                self.settings_selection = 0;
+                self.status_message = None;
+                Vec::new()
+            }
             StatusAction::Accounts => self.run_action(&crate::actions::Action::Accounts, 1),
             StatusAction::Unread => {
                 self.folder_id = crate::folders::Folder::UNREAD_ID;
@@ -3273,6 +3320,10 @@ impl App {
             return Vec::new();
         };
         if action == KeyAction::Escape {
+            if self.compose_fullscreen {
+                self.compose_fullscreen = false;
+                return Vec::new();
+            }
             if self.dismiss_completion() {
                 return Vec::new();
             }
@@ -3404,7 +3455,7 @@ impl App {
                 self.settings_selection = self.settings_selection.saturating_sub(1);
             }
             KeyAction::Down | KeyAction::Character('j') => {
-                self.settings_selection = self.settings_selection.saturating_add(1).min(8);
+                self.settings_selection = self.settings_selection.saturating_add(1).min(14);
             }
             KeyAction::Enter | KeyAction::Left | KeyAction::Right | KeyAction::Character(' ') => {
                 return self.activate_selected_setting();
@@ -3442,7 +3493,7 @@ impl App {
                 return self.activate_selected_setting();
             }
             KeyAction::Character('x') => {
-                self.settings_selection = 8;
+                self.settings_selection = 12;
                 return self.activate_selected_setting();
             }
             KeyAction::Redraw => self.force_redraw = true,
@@ -3604,9 +3655,55 @@ impl App {
     }
 
     fn activate_selected_setting(&mut self) -> Vec<TelegramCommand> {
-        if self.settings_selection == 8 {
-            self.status_message = Some("正在清理下载缓存…".to_owned());
-            return vec![TelegramCommand::ClearMediaCache];
+        match self.settings_selection {
+            8 => {
+                self.mode_before_accounts = Mode::Settings;
+                self.mode = Mode::Accounts;
+                self.account_selection = usize::from(self.settings.active_account - 1);
+                self.status_message = None;
+                return Vec::new();
+            }
+            9 => {
+                self.open_proxy_editor();
+                return Vec::new();
+            }
+            10 => {
+                self.configuration.status_scroll = 0;
+                self.mode = Mode::Status;
+                return Vec::new();
+            }
+            11 => {
+                self.mode_before_help = Mode::Settings;
+                self.mode = Mode::Help;
+                self.help.scroll = 0;
+                return Vec::new();
+            }
+            12 => {
+                self.status_message = Some("正在清理下载缓存…".to_owned());
+                return vec![TelegramCommand::ClearMediaCache];
+            }
+            13 => {
+                if let Some(chat_id) = self.active_chat_id {
+                    return self.clear_chat_media(chat_id);
+                }
+                self.status_message = Some("先打开一个聊天，再清理它的附件".to_owned());
+                return Vec::new();
+            }
+            14 => {
+                let directory = self
+                    .settings_path
+                    .as_deref()
+                    .and_then(std::path::Path::parent)
+                    .map(std::path::Path::to_path_buf);
+                if let Some(directory) = directory {
+                    self.status_message = Some(match open_directory(&directory) {
+                        Ok(()) => format!("已打开数据目录：{}", directory.display()),
+                        Err(error) => format!("无法打开数据目录：{error}"),
+                    });
+                }
+                return Vec::new();
+            }
+            _ => {}
         }
         if self.settings_selection == 7 {
             let previous = self.settings.clone();
@@ -3714,6 +3811,10 @@ impl App {
         self.narrow_conversation = self.focus == Focus::Conversation;
         if self.focus == Focus::Chats {
             self.sidebar_hidden = false;
+        } else if self.selected_message.is_none()
+            && let Some(id) = self.active_messages().last().map(|message| message.id)
+        {
+            self.select_message_id(id, false);
         }
     }
 
@@ -5649,6 +5750,39 @@ fn reveal_path(path: &Path) -> std::io::Result<()> {
         ));
     }
     reveal_path_platform(path)
+}
+
+fn open_directory(path: &Path) -> std::io::Result<()> {
+    if !path.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "data directory no longer exists",
+        ));
+    }
+    open_directory_platform(path)
+}
+
+#[cfg(target_os = "macos")]
+fn open_directory_platform(path: &Path) -> std::io::Result<()> {
+    spawn_detached(Command::new("open").arg("--").arg(path))
+}
+
+#[cfg(target_os = "linux")]
+fn open_directory_platform(path: &Path) -> std::io::Result<()> {
+    spawn_detached(Command::new("xdg-open").arg(path))
+}
+
+#[cfg(target_os = "windows")]
+fn open_directory_platform(path: &Path) -> std::io::Result<()> {
+    spawn_detached(Command::new("cmd").args(["/C", "start", ""]).arg(path))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+fn open_directory_platform(_path: &Path) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "opening directories is unsupported on this platform",
+    ))
 }
 
 fn open_path(path: &Path) -> std::io::Result<()> {
@@ -11375,7 +11509,7 @@ mod tests {
         let mut app = App::new();
         app.screen = Screen::Main;
         app.mode = Mode::Settings;
-        app.settings_selection = 8;
+        app.settings_selection = 12;
         assert_eq!(
             app.handle_action(KeyAction::Enter),
             [TelegramCommand::ClearMediaCache]
@@ -11538,5 +11672,17 @@ mod tests {
         app.handle_action(KeyAction::Escape);
         assert_eq!(app.active_chat_id, Some(first));
         assert_eq!(app.focus, Focus::Conversation);
+    }
+
+    #[test]
+    fn fullscreen_composer_toggles_and_escape_collapses_it() {
+        let mut app = ready_app();
+        open_first(&mut app);
+        app.start_composing();
+        app.run_action(&crate::actions::Action::ExpandCompose, 1);
+        assert!(app.compose_fullscreen);
+        app.handle_action(KeyAction::Escape);
+        assert!(!app.compose_fullscreen);
+        assert_eq!(app.mode, Mode::Compose);
     }
 }

@@ -458,6 +458,10 @@ const fn qr_pair_symbol(top: QrColor, bottom: QrColor) -> &'static str {
 
 #[allow(clippy::too_many_lines)]
 fn render_main(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
+    if app.mode == Mode::Compose && app.compose_fullscreen {
+        render_compose_fullscreen(frame, area, app);
+        return;
+    }
     let narrow = area.width < crate::sidebar::MIN_SPLIT_WIDTH;
     let conversation_only =
         app.active_chat_id.is_some() && (app.sidebar_hidden || (narrow && app.narrow_conversation));
@@ -927,6 +931,186 @@ fn render_new_message_badge(frame: &mut Frame<'_>, area: Rect, count: usize) {
     );
 }
 
+fn render_compose_fullscreen(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
+    app.set_composer_region((area.x, area.right(), area.y, area.bottom()));
+    app.set_compose_expand_region(None);
+    let title = app.active_chat().map_or_else(
+        || "写消息".to_owned(),
+        |chat| format!("写消息 · {}", chat.title),
+    );
+    let hint = format!(
+        " {} 发送 · {} 收起 · {} 贴纸 · {} 附件 ",
+        app.keymap.hint(Context::Compose, "send"),
+        app.keymap.hint(Context::Compose, "cancel"),
+        app.keymap.hint(Context::Compose, "stickers"),
+        app.keymap.hint(Context::Compose, "attachments")
+    );
+    let block = pane_block(format!(" {title} "), true).title_bottom(
+        Line::from(Span::styled(
+            crate::model::sanitize_terminal_line(&hint),
+            Style::default().fg(MUTED),
+        ))
+        .alignment(Alignment::Right),
+    );
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let columns =
+        Layout::horizontal([Constraint::Percentage(62), Constraint::Percentage(38)]).split(inner);
+    let attachments = app.draft_attachments().to_vec();
+    let attachment_height = u16::try_from(attachments.len().min(5))
+        .unwrap_or(5)
+        .saturating_add(2)
+        .min(columns[0].height.saturating_sub(3).max(3));
+    let left = Layout::vertical([Constraint::Min(3), Constraint::Length(attachment_height)])
+        .split(columns[0]);
+    // Editor
+    let input_value = app
+        .active_draft()
+        .map_or_else(String::new, |input| input.value().to_owned());
+    let (row, column) = app
+        .active_draft()
+        .map_or((0, 0), |input| input_cursor(input, left[0].width.max(1)));
+    let vertical_scroll = row.saturating_sub(left[0].height.saturating_sub(1));
+    let text = if input_value.is_empty() {
+        Text::from(Span::styled("写消息…", Style::default().fg(MUTED)))
+    } else {
+        Text::from(
+            editor_lines(&input_value, left[0].width.max(1))
+                .into_iter()
+                .map(Line::from)
+                .collect::<Vec<_>>(),
+        )
+    };
+    frame.render_widget(Paragraph::new(text).scroll((vertical_scroll, 0)), left[0]);
+    frame.set_cursor_position(Position::new(
+        left[0]
+            .x
+            .saturating_add(column)
+            .min(left[0].right().saturating_sub(1)),
+        left[0]
+            .y
+            .saturating_add(row.saturating_sub(vertical_scroll))
+            .min(left[0].bottom().saturating_sub(1)),
+    ));
+    // Attachment list
+    let list_block = Block::new()
+        .borders(Borders::TOP)
+        .border_style(Style::default().fg(MUTED))
+        .title(" 附件 ");
+    let list_inner = list_block.inner(left[1]);
+    frame.render_widget(list_block, left[1]);
+    if attachments.is_empty() {
+        frame.render_widget(
+            Paragraph::new("没有附件 · Ctrl-O 添加").style(Style::default().fg(MUTED)),
+            list_inner,
+        );
+        app.set_fullscreen_attachment_regions(Vec::new());
+    } else {
+        let selected = app.attachment_draft.selected.min(attachments.len() - 1);
+        let start = selected
+            .saturating_add(1)
+            .saturating_sub(usize::from(list_inner.height));
+        let end = attachments
+            .len()
+            .min(start + usize::from(list_inner.height));
+        let mut lines = Vec::new();
+        let mut regions = Vec::new();
+        for (offset, (index, file)) in attachments[start..end]
+            .iter()
+            .enumerate()
+            .map(|(offset, file)| (offset + start, file))
+            .enumerate()
+        {
+            let name = file
+                .path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
+            let label = format!(
+                "{} {} · {}",
+                if file.as_photo { "图片" } else { "文件" },
+                truncate_cells(&crate::model::sanitize_terminal_line(&name), 42),
+                transcript::human_size(file.size)
+            );
+            let style = if index == selected {
+                Style::default().fg(Color::Black).bg(ACCENT).bold()
+            } else {
+                Style::default()
+            };
+            lines.push(Line::from(Span::styled(
+                format!("{} {label}", if index == selected { "›" } else { " " }),
+                style,
+            )));
+            regions.push((
+                list_inner.x,
+                list_inner.right(),
+                list_inner.y.saturating_add(clamp_u16(offset)),
+                index,
+            ));
+        }
+        app.set_fullscreen_attachment_regions(regions);
+        frame.render_widget(Paragraph::new(lines), list_inner);
+    }
+    // Preview
+    let preview = columns[1];
+    let preview_block = Block::new()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(MUTED))
+        .title(" 预览 ");
+    let preview_inner = preview_block.inner(preview);
+    frame.render_widget(preview_block, preview);
+    let selected_file = attachments.get(
+        app.attachment_draft
+            .selected
+            .min(attachments.len().saturating_sub(1)),
+    );
+    let image = selected_file.filter(|file| {
+        file.as_photo
+            || file
+                .path
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| {
+                    matches!(
+                        extension.to_ascii_lowercase().as_str(),
+                        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp"
+                    )
+                })
+    });
+    if let Some(file) = image {
+        app.media_slots.push(crate::media::MediaSlot {
+            source: crate::media::MediaSource::File(file.path.clone()),
+            viewport: preview_inner,
+            offset: 0,
+            size: ratatui::layout::Size::new(preview_inner.width, preview_inner.height),
+        });
+    } else {
+        let mut lines = Vec::new();
+        if input_value.is_empty() && attachments.is_empty() {
+            lines.push(Line::from(Span::styled(
+                "消息预览",
+                Style::default().fg(MUTED),
+            )));
+        } else {
+            for line in wrap_cells(&input_value, usize::from(preview_inner.width.max(1))) {
+                lines.push(Line::from(line));
+            }
+            for file in &attachments {
+                lines.push(Line::from(Span::styled(
+                    format!(
+                        "📎 {}",
+                        file.path.file_name().unwrap_or_default().to_string_lossy()
+                    ),
+                    Style::default().fg(MUTED),
+                )));
+            }
+        }
+        frame.render_widget(Paragraph::new(lines), preview_inner);
+    }
+}
+
 fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enabled: bool) {
     app.set_composer_region((area.x, area.right(), area.y, area.bottom()));
     let active = app.mode == Mode::Compose;
@@ -940,10 +1124,48 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
                 .unwrap_or("Original message")
         )
     });
-    let block = pane_block(title, active);
+    let mut block = pane_block(title, active);
+    if enabled && app.active_chat_id.is_some() {
+        block = block.title_top(
+            Line::from(Span::styled(" ⤢ 全屏 ", Style::default().fg(MUTED)))
+                .alignment(Alignment::Right),
+        );
+        app.set_compose_expand_region(Some((
+            area.right().saturating_sub(9),
+            area.right(),
+            area.y,
+            area.y.saturating_add(1),
+        )));
+    } else {
+        app.set_compose_expand_region(None);
+    }
+    if active {
+        use crate::keymap::Context;
+        let hint = app
+            .keymap
+            .ghost_text
+            .replace("{send}", &app.keymap.hint(Context::Compose, "send"))
+            .replace("{newline}", &app.keymap.hint(Context::Compose, "newline"))
+            .replace("{cancel}", &app.keymap.hint(Context::Compose, "cancel"))
+            .replace("{stickers}", &app.keymap.hint(Context::Compose, "stickers"));
+        if !hint.is_empty() {
+            let hint = crate::model::sanitize_terminal_line(&hint);
+            block = block.title_bottom(
+                Line::from(Span::styled(
+                    format!(
+                        " {} ",
+                        truncate_cells(&hint, usize::from(area.width.saturating_sub(4)))
+                    ),
+                    Style::default().fg(MUTED),
+                ))
+                .alignment(Alignment::Right),
+            );
+        }
+    }
     let inner = block.inner(area);
     frame.render_widget(block, area);
     if !enabled || app.active_chat_id.is_none() {
+        app.set_compose_expand_region(None);
         frame.render_widget(
             Paragraph::new("打开一个聊天后就可以写消息").style(Style::default().fg(MUTED)),
             inner,
@@ -964,12 +1186,7 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
         } else if app.keymap.ghost_text.is_empty() {
             String::new()
         } else if active {
-            app.keymap
-                .ghost_text
-                .replace("{send}", &app.keymap.hint(Context::Compose, "send"))
-                .replace("{newline}", &app.keymap.hint(Context::Compose, "newline"))
-                .replace("{cancel}", &app.keymap.hint(Context::Compose, "cancel"))
-                .replace("{stickers}", &app.keymap.hint(Context::Compose, "stickers"))
+            String::new()
         } else if app.focus == Focus::Chats {
             format!("{} 写消息", app.keymap.hint(Context::Chats, "compose"))
         } else if app.selected_message.is_some() {
@@ -1014,7 +1231,7 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
 }
 
 fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
-    let popup = centered(area, area.width.min(84), area.height.min(36));
+    let popup = centered(area, area.width.min(100), area.height.min(38));
     frame.render_widget(Clear, popup);
     let block = Block::new()
         .borders(Borders::ALL)
@@ -1030,8 +1247,9 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         .unwrap_or(app.keymap.notifications.enabled);
     let show_online = settings.show_online.unwrap_or(app.keymap.presence.online);
     let sidebar_width = settings.sidebar_width.unwrap_or(app.keymap.sidebar.width);
-    let rows = [
+    let items: [(Option<&'static str>, &'static str, String); 15] = [
         (
+            Some("更新"),
             "自动检查更新",
             if settings.automatic_update_checks {
                 "开"
@@ -1041,6 +1259,7 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             .to_owned(),
         ),
         (
+            None,
             "更新通道",
             match settings.release_channel {
                 crate::config::ReleaseChannel::Stable => "稳定版",
@@ -1049,6 +1268,7 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             .to_owned(),
         ),
         (
+            Some("消息与下载"),
             "下载文件处理",
             match settings.download_behavior {
                 DownloadBehavior::CacheOnly => "只保留缓存",
@@ -1057,6 +1277,7 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             .to_owned(),
         ),
         (
+            None,
             "消息编号",
             if settings.show_message_ids {
                 "显示"
@@ -1066,6 +1287,7 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             .to_owned(),
         ),
         (
+            None,
             "图片显示",
             if settings.inline_images {
                 "内嵌"
@@ -1075,12 +1297,23 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             .to_owned(),
         ),
         (
+            Some("通知与界面"),
             "桌面通知",
             if notifications { "开" } else { "关" }.to_owned(),
         ),
-        ("显示在线", if show_online { "是" } else { "否" }.to_owned()),
-        ("侧栏宽度", format!("{sidebar_width} 列")),
-        ("清理下载缓存", "Enter 执行".to_owned()),
+        (
+            None,
+            "显示在线",
+            if show_online { "是" } else { "否" }.to_owned(),
+        ),
+        (None, "侧栏宽度", format!("{sidebar_width} 列")),
+        (Some("账号与网络"), "账号管理", "打开".to_owned()),
+        (None, "代理设置", "打开".to_owned()),
+        (None, "连接状态", "打开".to_owned()),
+        (Some("存储与帮助"), "快捷键帮助", "打开".to_owned()),
+        (None, "清理下载缓存", "执行".to_owned()),
+        (None, "清理当前聊天附件", "执行".to_owned()),
+        (None, "打开数据目录", "打开".to_owned()),
     ];
     let width = usize::from(inner.width.saturating_sub(4));
     let section = |text: &'static str| {
@@ -1089,37 +1322,20 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             Style::default().fg(ACCENT).bold(),
         ))
     };
-    let info = |text: String| Line::from(Span::styled(text, Style::default().fg(Color::Reset)));
     let mut lines = vec![
         Line::from(Span::styled(
-            format!(
-                "Termgram {} · 中文界面 · 频道支持 · 崩溃修复",
-                crate::VERSION
-            ),
+            format!("Termgram {} · 个人修复版", crate::VERSION),
             Style::default().fg(MUTED),
         )),
         Line::from(""),
-        section("更新"),
     ];
-    let mut hit_regions = Vec::with_capacity(rows.len());
-    let mut row = inner.y.saturating_add(lines.len() as u16);
-    for (index, (label, value)) in rows.into_iter().enumerate() {
-        if index == 2 {
-            lines.push(Line::from(""));
-            lines.push(section("消息与下载"));
-            row = row.saturating_add(2);
+    let mut hit_regions = Vec::with_capacity(items.len());
+    let mut option = 0_usize;
+    for (heading, label, value) in items {
+        if let Some(heading) = heading {
+            lines.push(section(heading));
         }
-        if index == 5 {
-            lines.push(Line::from(""));
-            lines.push(section("通知与界面"));
-            row = row.saturating_add(2);
-        }
-        if index == 8 {
-            lines.push(Line::from(""));
-            lines.push(section("存储"));
-            row = row.saturating_add(2);
-        }
-        let selected = index == app.settings_selection();
+        let selected = option == app.settings_selection();
         let prefix = if selected { "› " } else { "  " };
         let content_width = width.saturating_sub(UnicodeWidthStr::width(prefix));
         let gap = content_width
@@ -1135,28 +1351,22 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             format!("{prefix}{label}{}{value}", " ".repeat(gap)),
             style,
         )));
-        hit_regions.push((inner.x, inner.right(), row, index));
-        row = row.saturating_add(1);
+        hit_regions.push((
+            inner.x,
+            inner.right(),
+            inner
+                .y
+                .saturating_add(clamp_u16(lines.len().saturating_sub(1))),
+            option,
+        ));
+        option += 1;
     }
-    let proxy = if settings.proxy.is_empty() {
-        "直连（未设置代理）".to_owned()
-    } else {
-        crate::config::redact_proxy(&settings.proxy)
-    };
     lines.extend([
         Line::from(""),
-        section("账号与网络"),
-        info(format!("代理：{proxy}")),
-        info(format!("账号：{} 个", settings.account_count)),
         Line::from(Span::styled(
-            "  p 修改代理 · a 管理账号",
+            settings_description(app.settings_selection()),
             Style::default().fg(MUTED),
         )),
-        Line::from(""),
-        section("使用提示"),
-        info("分类：按 [ ] 循环，或 g 1–g 5 直达 全部 / 未读 / 私聊 / 群组 / 频道".to_owned()),
-        info("搜索：聊天列表按 / 过滤；Ctrl-F 搜索消息".to_owned()),
-        info("帮助：按 ? 查看全部快捷键".to_owned()),
         Line::from(""),
         Line::from(Span::styled(
             "↑↓ 选择 · Enter 执行/切换 · Esc 关闭",
@@ -1165,6 +1375,27 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     ]);
     app.set_settings_hit_regions(hit_regions);
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+}
+
+fn settings_description(index: usize) -> &'static str {
+    match index {
+        0 => "启动时检查 GitHub 上的新版本；本分支建议关闭。",
+        1 => "稳定版或预发布版更新通道。",
+        2 => "下载完成后打开所在文件夹，还是只保留在缓存。",
+        3 => "在消息详情里显示 Telegram 消息编号。",
+        4 => "图片和贴纸在终端内直接显示，或只显示占位。",
+        5 => "新消息是否弹 macOS 桌面通知。",
+        6 => "运行期间向联系人显示在线状态。",
+        7 => "聊天列表宽度，24–60 列；Enter 循环调整。",
+        8 => "打开账号列表，切换或添加账号。",
+        9 => "设置 SOCKS5 或 HTTP 代理。",
+        10 => "查看连接、数据中心、延迟和同步状态。",
+        11 => "查看全部快捷键与命令说明。",
+        12 => "删除所有已下载的图片、视频和文件缓存。",
+        13 => "只删除当前聊天已下载的附件。",
+        14 => "在访达中打开配置和缓存所在目录。",
+        _ => "",
+    }
 }
 
 fn render_accounts(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
@@ -1865,7 +2096,7 @@ mod tests {
             assert!(rows[first + 1].contains("Second author"));
             let y = u16::try_from(first + 1).unwrap();
             assert_ne!(buffer[(3, y)].bg, Color::Reset);
-            assert_eq!(buffer[(3, y)].bg, buffer[(38, y)].bg);
+            assert_eq!(buffer[(20, y)].bg, buffer[(38, y)].bg);
         }
     }
 
@@ -2445,6 +2676,18 @@ mod tests {
     }
 
     #[test]
+    fn fullscreen_composer_renders_editor_attachments_and_preview() {
+        let mut app = populated_app();
+        app.active_chat_id = Some(7);
+        app.mode = Mode::Compose;
+        app.compose_fullscreen = true;
+        let output = render_text(&app, 100, 30);
+        assert!(output.contains("写消息"), "{output}");
+        assert!(output.contains("预览"), "{output}");
+        assert!(output.contains("附件"), "{output}");
+    }
+
+    #[test]
     fn chat_tabs_are_visible_and_clickable() {
         let mut app = populated_app();
         app.set_tab_hit_regions(Vec::new());
@@ -2732,7 +2975,7 @@ mod tests {
             buttons: Vec::new(),
         });
         let output = render_text_mut(&mut app, 120, 36);
-        assert!(output.contains("[图片] image.jpg"));
+        assert!(output.contains("▣ 图片 · image.jpg"));
         assert!(app.media_slots.is_empty());
         assert!(app.request_visible_media().is_empty());
     }

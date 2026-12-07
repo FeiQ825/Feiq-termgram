@@ -53,6 +53,7 @@ actions! {
     Open => ("open", "打开选中的项目"),
     Preview => ("preview", "放大选中的图片或贴纸"),
     Compose => ("compose", "写消息或回复选中的消息"),
+    ExpandCompose => ("expand_compose", "全屏写消息并预览附件"),
     ForwardMessage => ("forward_message", "选择转发目标"),
     SaveMessage => ("save_message", "转发到收藏夹"),
     SavedMessages => ("saved_messages", "打开收藏夹"),

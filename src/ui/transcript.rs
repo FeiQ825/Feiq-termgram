@@ -207,11 +207,27 @@ fn header(
             crate::model::Delivery::Failed => " · 失败",
         });
     }
-    super::wrapping::ranges(&label, width, true)
+    let initial = message
+        .sender
+        .chars()
+        .find(|character| !character.is_whitespace())
+        .unwrap_or('?');
+    let avatar = format!(" {initial} ");
+    let label_width = width.saturating_sub(unicode_width::UnicodeWidthStr::width(avatar.as_str()));
+    super::wrapping::ranges(&label, label_width.max(1), true)
         .into_iter()
         .map(|row| {
             let split = message.sender.len().clamp(row.start, row.end);
             let mut spans = vec![gutter(selected)];
+            if row.start == 0 {
+                spans.push(Span::styled(
+                    avatar.clone(),
+                    Style::default()
+                        .fg(Color::Black)
+                        .bg(author_color(message))
+                        .bold(),
+                ));
+            }
             if row.start < split {
                 spans.push(Span::styled(
                     label[row.start..split].to_owned(),
@@ -279,20 +295,46 @@ fn attachment_label(attachment: &Attachment, icons: Icons) -> String {
             }
         );
     }
-    let kind = match attachment.kind {
-        AttachmentKind::Photo => "图片",
-        AttachmentKind::File => "文件",
-        AttachmentKind::Video => "视频",
-        AttachmentKind::Audio => "音频",
-        AttachmentKind::Sticker => "贴纸",
-        AttachmentKind::Other => "附件",
+    let size = attachment
+        .size
+        .filter(|size| *size > 0)
+        .map(|size| format!(" · {}", human_size(size)))
+        .unwrap_or_default();
+    let name = attachment.file_name.as_deref().unwrap_or("");
+    let icon = icons.attachment(attachment.kind);
+    let label = match attachment.kind {
+        AttachmentKind::Photo => {
+            if name.is_empty() || name == "photo.jpg" {
+                "▣ 图片".to_owned()
+            } else {
+                format!("▣ 图片 · {name}")
+            }
+        }
+        AttachmentKind::Video => {
+            if name.is_empty() {
+                format!("▶ 视频{size}")
+            } else {
+                format!("▶ 视频 · {name}{size}")
+            }
+        }
+        AttachmentKind::Audio => {
+            if name.is_empty() {
+                format!("♪ 音频{size}")
+            } else {
+                format!("♪ 音频 · {name}{size}")
+            }
+        }
+        AttachmentKind::File => {
+            if name.is_empty() {
+                format!("▤ 文件{size}")
+            } else {
+                format!("▤ 文件 · {name}{size}")
+            }
+        }
+        AttachmentKind::Sticker => String::new(),
+        AttachmentKind::Other => format!("▤ 附件{size}"),
     };
-    let mut label = format!("{}[{kind}]", icons.attachment(attachment.kind));
-    if let Some(name) = &attachment.file_name {
-        label.push(' ');
-        label.push_str(name);
-    }
-    label
+    format!("{icon}{label}")
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -17,7 +17,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let height = 3 + count + u16::from(notice.is_some());
     let popup = Rect::new(area.x, bottom.saturating_sub(height), area.width, height);
     frame.render_widget(Clear, popup);
-    let block = pane_block(format!(" : · {} ", app.command_target_label()), true);
+    let block = pane_block(format!(" 命令 · {} ", app.command_target_label()), true);
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
     let start = app

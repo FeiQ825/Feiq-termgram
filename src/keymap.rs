@@ -41,6 +41,31 @@ pub enum Context {
     Pins,
 }
 
+impl Context {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Global => "全局",
+            Self::Chats => "聊天列表",
+            Self::Conversation => "会话",
+            Self::Compose => "输入",
+            Self::Edit => "编辑",
+            Self::Forward => "转发",
+            Self::Poll => "投票",
+            Self::Reactions => "回应",
+            Self::Stickers => "贴纸",
+            Self::Command => "命令",
+            Self::Attachments => "附件",
+            Self::Input => "输入框",
+            Self::Overlay => "浮层",
+            Self::Help => "帮助",
+            Self::Preview => "预览",
+            Self::Search => "搜索",
+            Self::Pins => "置顶",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BindingSpec {
@@ -142,6 +167,7 @@ impl Default for Keymap {
             (
                 Context::Chats,
                 &[
+                    ("<C-p>", "command"),
                     (":", "command"),
                     ("j", "down"),
                     ("k", "up"),
@@ -187,6 +213,7 @@ impl Default for Keymap {
             (
                 Context::Conversation,
                 &[
+                    ("<C-p>", "command"),
                     (":", "command"),
                     ("e", "edit_message"),
                     ("d", "delete_message"),
@@ -277,6 +304,7 @@ impl Default for Keymap {
                 Context::Compose,
                 &[
                     ("<C-o>", "attachments"),
+                    ("<A-Enter>", "expand_compose"),
                     ("<A-Backspace>", "remove_attachment"),
                     ("<A-Delete>", "remove_attachment"),
                     ("<C-t>", "stickers"),
@@ -849,8 +877,8 @@ impl Keymap {
             .filter(|binding| binding.run != Action::Noop)
             .map(|binding| {
                 format!(
-                    "{:?}  {:18} {}",
-                    binding.context,
+                    "{}  {:18} {}",
+                    binding.context.label(),
                     display_keys(&binding.keys),
                     binding.description
                 )
