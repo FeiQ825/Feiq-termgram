@@ -285,12 +285,12 @@ fn author_color(message: &Message) -> Color {
         crate::theme::ThemeKind::TelegramBlue | crate::theme::ThemeKind::Dark => {}
     }
     const PALETTE: [Color; 6] = [
-        Color::Cyan,
-        Color::Magenta,
-        Color::Yellow,
-        Color::Blue,
         Color::LightCyan,
         Color::LightMagenta,
+        Color::LightYellow,
+        Color::LightBlue,
+        Color::Cyan,
+        Color::Magenta,
     ];
     if message.outgoing {
         return success();

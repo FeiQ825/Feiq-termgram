@@ -62,8 +62,9 @@ impl Configuration {
         if let Some(color) = self.alternate_background {
             return color.color();
         }
-        if crate::theme::current() != crate::theme::ThemeKind::Mono {
-            return crate::theme::stripe();
+        let stripe = crate::theme::stripe();
+        if stripe != Color::Reset {
+            return stripe;
         }
         let Some(rgb) = terminal else {
             return Color::Reset;

@@ -21,15 +21,21 @@ impl App {
     }
     #[must_use]
     pub fn color(&self, target: Target) -> ratatui::style::Color {
-        self.account_user_id
+        if let Some(color) = self
+            .account_user_id
             .and_then(|account| self.appearance.accounts.get(&account))
             .and_then(|colors| colors.get(target))
             .or_else(|| self.keymap.colors.get(target))
-            .unwrap_or_else(|| match target {
-                Target::Chat(_) => TerminalColor::Default,
-                Target::Folder(id) => TerminalColor::folder_default(id),
-            })
-            .color()
+        {
+            return color.color();
+        }
+        match target {
+            // An unconfigured chat follows the active theme instead of the
+            // terminal's default foreground, which may be black on a dark
+            // Telegram/Dark palette.
+            Target::Chat(_) => crate::theme::text(),
+            Target::Folder(id) => TerminalColor::folder_default(id).color(),
+        }
     }
     pub(super) fn begin_color_picker(&mut self, folder: bool) -> Vec<TelegramCommand> {
         let target = if folder {

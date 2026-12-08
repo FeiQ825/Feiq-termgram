@@ -1,6 +1,6 @@
 use super::{
     AppState, Clear, Constraint, Frame, Layout, Paragraph, Rect, Style, Wrap, centered, muted,
-    pane_block, render_notice, wrapped_height,
+    pane_block, render_notice, text, wrapped_height,
 };
 
 pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
@@ -32,7 +32,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         Constraint::Length(2),
     ])
     .split(inner);
-    render_notice(frame, rows[0], &target, ratatui::style::Color::Reset);
+    render_notice(frame, rows[0], &target, text());
     let preview = review.plan.as_ref().map_or_else(
         || "正在加载原消息…".to_owned(),
         |plan| {

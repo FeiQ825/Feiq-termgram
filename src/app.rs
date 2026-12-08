@@ -310,6 +310,12 @@ pub struct App {
     pub loading_history: bool,
     /// Number of rendered terminal rows between the detached viewport and the latest item.
     pub message_scroll: usize,
+    /// The previous frame reached the oldest loaded row. Wheel-up uses this to
+    /// request another history page instead of silently saturating.
+    pub message_at_top: bool,
+    /// Telegram has no older messages for the current chat. Reset when a new
+    /// history page is opened or a page arrives.
+    older_exhausted: bool,
     /// Timeline entries appended while the viewport is detached.
     pub new_messages_while_scrolled: usize,
     /// Newly appended entries whose rendered height has not yet been folded
@@ -465,6 +471,8 @@ impl Default for App {
             tick: 0,
             loading_history: false,
             message_scroll: 0,
+            message_at_top: false,
+            older_exhausted: false,
             new_messages_while_scrolled: 0,
             new_messages_to_anchor: 0,
             viewport_anchor_message: None,
@@ -1205,6 +1213,10 @@ impl App {
         if count <= index {
             return Vec::new();
         }
+        if self.older_exhausted {
+            self.status_message = Some("已经到最早的消息".to_owned());
+            return Vec::new();
+        }
         let Some(chat_id) = self.active_chat_id else {
             return Vec::new();
         };
@@ -1249,9 +1261,12 @@ impl App {
             sanitize_message(message);
         }
         if messages.is_empty() {
+            self.loading_history = false;
+            self.older_exhausted = true;
             self.status_message = Some("已经到最早的消息".to_owned());
             return Vec::new();
         }
+        self.older_exhausted = false;
         let current = self.messages.remove(&chat_id).unwrap_or_default();
         let pending = current
             .iter()
@@ -1975,6 +1990,7 @@ impl App {
                     .is_some_and(|(chat, request, _)| chat == chat_id && request == request_id)
                 {
                     self.older_motion = None;
+                    self.loading_history = false;
                     self.status_message = Some(error);
                 }
                 Vec::new()
@@ -4672,6 +4688,8 @@ impl App {
         self.mode = Mode::Navigate;
         self.loading_history = true;
         self.message_scroll = 0;
+        self.message_at_top = false;
+        self.older_exhausted = false;
         self.new_messages_while_scrolled = 0;
         self.new_messages_to_anchor = 0;
         self.viewport_anchor_message = selected_message;
@@ -4747,6 +4765,8 @@ impl App {
         self.narrow_conversation = true;
         self.loading_history = true;
         self.message_scroll = 0;
+        self.message_at_top = false;
+        self.older_exhausted = false;
         self.new_messages_while_scrolled = 0;
         self.new_messages_to_anchor = 0;
         self.clear_viewport_anchor();
@@ -4770,11 +4790,51 @@ impl App {
         if self.focus == Focus::Chats {
             self.move_chat_up(amount)
         } else {
+            if self.message_at_top
+                && !self.loading_history
+                && self.older_motion.is_none()
+                && !self.active_messages().is_empty()
+            {
+                return self.load_older_from_scroll();
+            }
             self.selected_message = None;
             self.clear_viewport_anchor();
             self.message_scroll = self.message_scroll.saturating_add(amount);
             Vec::new()
         }
+    }
+
+    /// Mouse-wheel pagination. Keyboard navigation already crosses message
+    /// boundaries, but a wheel scroll can saturate at row zero without ever
+    /// asking Telegram for the previous page.
+    fn load_older_from_scroll(&mut self) -> Vec<TelegramCommand> {
+        if self.older_exhausted {
+            self.status_message = Some("已经到最早的消息".to_owned());
+            return Vec::new();
+        }
+        let Some(chat_id) = self.active_chat_id else {
+            return Vec::new();
+        };
+        let Some(before_id) = self
+            .active_messages()
+            .first()
+            .map(|message| message.id)
+            .filter(|id| *id > 0)
+        else {
+            return Vec::new();
+        };
+        let request_id = self.next_history_request_id;
+        self.next_history_request_id = request_id.wrapping_add(1).max(1);
+        self.active_history_request = None;
+        self.history_changes.clear();
+        self.older_motion = Some((chat_id, request_id, 0));
+        self.loading_history = true;
+        self.status_message = Some("正在加载更早的消息…".to_owned());
+        vec![TelegramCommand::LoadOlder {
+            chat_id,
+            request_id,
+            before_id,
+        }]
     }
 
     fn move_down(&mut self, amount: usize) -> Vec<TelegramCommand> {
@@ -4824,6 +4884,7 @@ impl App {
             self.selected_message = None;
             self.clear_viewport_anchor();
             self.message_scroll = 0;
+            self.message_at_top = false;
             self.reach_bottom()
         }
     }
@@ -4832,7 +4893,16 @@ impl App {
         self.new_messages_while_scrolled = 0;
         self.new_messages_to_anchor = 0;
         self.clear_viewport_anchor();
-        self.next_unread_page()
+        if self.reads.forward.is_some() {
+            return self.next_unread_page();
+        }
+        // Scrolling older pages keeps a bounded window that may no longer
+        // contain the newest messages. Returning to the bottom should fetch
+        // the latest page again instead of stopping at the old window edge.
+        if self.browsing_older && !self.loading_history && self.older_motion.is_none() {
+            return self.latest_history();
+        }
+        Vec::new()
     }
 
     fn clamp_chat_selection(&mut self) {
@@ -4957,6 +5027,7 @@ impl App {
             self.focus = Focus::Chats;
             self.narrow_conversation = false;
             self.message_scroll = 0;
+            self.message_at_top = false;
             self.new_messages_while_scrolled = 0;
             self.new_messages_to_anchor = 0;
             self.clear_viewport_anchor();
@@ -5162,6 +5233,7 @@ impl App {
                     self.position_unread_entry(chat_id, true);
                 }
                 self.status_message = None;
+                self.older_exhausted = false;
             }
             Err(error) => self.status_message = Some(sanitize_terminal_line(&error)),
         }
@@ -10604,7 +10676,7 @@ mod tests {
         use ratatui::style::Color;
         let mut app = ready_app();
         app.handle_network(NetworkEvent::AccountIdentity { user_id: 101 });
-        assert_eq!(app.color(Target::Chat(1)), Color::Reset);
+        assert_eq!(app.color(Target::Chat(1)), crate::theme::text());
         assert_eq!(
             app.color(Target::Folder(7)),
             TerminalColor::folder_default(7).color()

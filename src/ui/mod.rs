@@ -645,9 +645,9 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         app.focus == Focus::Conversation || app.mode == Mode::Compose,
     )
     .title_style(
-        Style::default().fg(app.active_chat_id.map_or(Color::Reset, |id| {
-            app.color(crate::appearance::Target::Chat(id))
-        })),
+        Style::default().fg(app
+            .active_chat_id
+            .map_or(text(), |id| app.color(crate::appearance::Target::Chat(id)))),
     );
     let mut inner = block.inner(area);
     frame.render_widget(block, area);
@@ -841,6 +841,7 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         app.viewport_anchor_message = None;
         app.viewport_anchor_row = 0;
     }
+    app.message_at_top = max_scroll > 0 && scroll == 0;
     let visible_lines = lines
         .into_iter()
         .skip(scroll)
@@ -3414,6 +3415,92 @@ mod tests {
         let buffer = terminal.backend().buffer();
         assert_eq!(buffer[(1, 1)].symbol(), "A");
         assert_ne!(buffer[(1, 1)].bg, crate::theme::palette().panel);
+    }
+
+    #[test]
+    fn every_theme_keeps_primary_text_readable() {
+        for kind in crate::theme::ThemeKind::ALL {
+            let palette = crate::theme::Palette::for_kind(kind);
+            let mut app = populated_app_with_settings(Settings {
+                theme: kind,
+                ..Settings::default()
+            });
+            let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+            terminal.draw(|frame| render(frame, &mut app)).unwrap();
+            let buffer = terminal.backend().buffer();
+            let rows: Vec<String> = (0..24)
+                .map(|y| {
+                    (0..100)
+                        .map(|x| buffer[(x, y)].symbol())
+                        .collect::<String>()
+                })
+                .collect();
+            let title_row = rows
+                .iter()
+                .position(|row| row.contains("Alice"))
+                .expect("chat title row");
+            let title_x = (0..100_u16)
+                .find(|x| buffer[(*x, u16::try_from(title_row).unwrap())].symbol() == "A")
+                .expect("chat title cell");
+            assert_eq!(
+                buffer[(title_x, u16::try_from(title_row).unwrap())].fg,
+                palette.text,
+                "{kind:?} chat title"
+            );
+
+            let body_row = rows
+                .iter()
+                .position(|row| row.contains("hello from the terminal"))
+                .expect("message body row");
+            let body_x = (0..100_u16)
+                .find(|x| buffer[(*x, u16::try_from(body_row).unwrap())].symbol() == "h")
+                .expect("message body cell");
+            assert_eq!(
+                buffer[(body_x, u16::try_from(body_row).unwrap())].fg,
+                palette.text,
+                "{kind:?} message body"
+            );
+        }
+    }
+
+    #[test]
+    fn wheel_at_the_top_requests_older_history() {
+        let mut app = populated_app();
+        app.focus = Focus::Conversation;
+        app.sidebar_hidden = true;
+        app.narrow_conversation = true;
+        let template = app.active_messages()[0].clone();
+        let messages = (1..40)
+            .map(|id| {
+                let mut message = template.clone();
+                message.id = id;
+                message.text = format!("message {id}");
+                message
+            })
+            .collect();
+        app.messages.insert(7, messages);
+        app.message_scroll = usize::MAX;
+        render_text_mut(&mut app, 70, 10);
+        assert!(app.message_at_top);
+
+        let commands = app.handle_mouse(MouseEvent {
+            kind: MouseEventKind::ScrollUp,
+            column: 20,
+            row: 5,
+            modifiers: Modifiers::empty(),
+        });
+        assert!(
+            matches!(
+                commands.as_slice(),
+                [crate::event::TelegramCommand::LoadOlder {
+                    chat_id: 7,
+                    before_id: 1,
+                    ..
+                }]
+            ),
+            "{commands:?}"
+        );
+        assert!(app.loading_history);
     }
 
     #[test]
