@@ -841,7 +841,7 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         app.viewport_anchor_message = None;
         app.viewport_anchor_row = 0;
     }
-    app.message_at_top = max_scroll > 0 && scroll == 0;
+    app.message_at_top = scroll == 0;
     let visible_lines = lines
         .into_iter()
         .skip(scroll)
