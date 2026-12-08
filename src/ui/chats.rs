@@ -1,5 +1,5 @@
 //! Aligned semantic columns using Ratatui's Table; no custom table layout engine.
-use super::{ACCENT, MUTED, clamp_u16, icons::Icons, pane_block, truncate_cells};
+use super::{accent, clamp_u16, icons::Icons, muted, pane_block, selected_text, truncate_cells};
 use crate::{
     app::{AppState, Focus, Mode},
     appearance::Target,
@@ -8,7 +8,7 @@ use chrono::Local;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Cell, HighlightSpacing, Paragraph, Row, Table, TableState},
 };
@@ -56,11 +56,11 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             let text = label.to_owned();
             let width = u16::try_from(UnicodeWidthStr::width(text.as_str())).unwrap_or(1);
             let style = if id == app.folder_id {
-                Style::default().fg(Color::Black).bg(ACCENT).bold()
+                Style::default().fg(selected_text()).bg(accent()).bold()
             } else if focused {
-                Style::default().fg(MUTED)
+                Style::default().fg(muted())
             } else {
-                Style::default().fg(MUTED)
+                Style::default().fg(muted())
             };
             spans.push(Span::styled(text, style));
             regions.push((column, column.saturating_add(width), tab_row.y, id));
@@ -90,7 +90,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             } else {
                 "还没有聊天"
             })
-            .style(Style::default().fg(MUTED)),
+            .style(Style::default().fg(muted())),
             list,
         );
         return;
@@ -142,7 +142,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     .row_highlight_style(Style::default().bold())
     .highlight_symbol(Span::styled(
         "› ",
-        Style::default().fg(if focused { ACCENT } else { MUTED }),
+        Style::default().fg(if focused { accent() } else { muted() }),
     ));
     frame.render_stateful_widget(table, list, &mut state);
 }
@@ -162,7 +162,7 @@ fn row(
         String::new()
     };
     let icon = icons.chat(chat.kind);
-    let muted = if chat.membership.mute_until > now.timestamp() {
+    let mute_icon = if chat.membership.mute_until > now.timestamp() {
         icons.muted()
     } else {
         ""
@@ -170,7 +170,8 @@ fn row(
     let mention = if chat.membership.mentions { "@ " } else { "" };
     let title = truncate_cells(
         &chat.title,
-        title_width.saturating_sub(icon.width() + pin.width() + muted.width() + mention.width()),
+        title_width
+            .saturating_sub(icon.width() + pin.width() + mute_icon.width() + mention.width()),
     );
     let mut title_style = Style::default().fg(app.color(Target::Chat(chat.id)));
     if chat.unread > 0 || chat.membership.unread_mark || is_selected {
@@ -187,10 +188,10 @@ fn row(
     };
     Row::new([
         Cell::from(Line::from(vec![
-            Span::styled(icon, Style::default().fg(MUTED)),
-            Span::styled(pin, Style::default().fg(ACCENT)),
-            Span::styled(muted, Style::default().fg(MUTED)),
-            Span::styled(mention, Style::default().fg(ACCENT).bold()),
+            Span::styled(icon, Style::default().fg(muted())),
+            Span::styled(pin, Style::default().fg(accent())),
+            Span::styled(mute_icon, Style::default().fg(muted())),
+            Span::styled(mention, Style::default().fg(accent()).bold()),
             Span::styled(title, title_style),
         ])),
         Cell::from(Line::from(chat.activity_label(now)).alignment(Alignment::Right))

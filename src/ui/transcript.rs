@@ -1,6 +1,6 @@
 //! Author/metadata, reply, body and media hierarchy inspired by Codex history
 //! cells. Reuses Termgram's wrapping/actions and Ratatui spans; no copied runtime.
-use super::{ACCENT, MUTED, icons::Icons, truncate_cells, wrap_cells};
+use super::{accent, card, icons::Icons, muted, truncate_cells, wrap_cells};
 use crate::{
     app::{AppState, MessageAction},
     model::{Attachment, AttachmentKind, ChatKind, Message, MessageButtonKind},
@@ -23,7 +23,7 @@ pub(super) struct RenderedMessage {
 pub(super) fn gutter(selected: bool) -> Span<'static> {
     Span::styled(
         if selected { "▎ " } else { "  " },
-        Style::default().fg(ACCENT),
+        Style::default().fg(accent()),
     )
 }
 
@@ -56,7 +56,13 @@ pub(super) fn render(message: &Message, width: usize, app: &AppState) -> Rendere
     let mut lines = if channel || grouped {
         Vec::new()
     } else {
-        header(message, body_width, selected, direct_chat)
+        header(
+            message,
+            body_width,
+            selected,
+            direct_chat,
+            app.settings().message_avatars,
+        )
     };
     let mut action_rows = Vec::new();
     if let Some(reply) = &message.reply_to {
@@ -95,8 +101,8 @@ pub(super) fn render(message: &Message, width: usize, app: &AppState) -> Rendere
             }
             lines.push(Line::from(vec![
                 action_gutter(selected, current),
-                Span::styled("  │ ", Style::default().fg(ACCENT)),
-                Span::styled(part, action_style(current)),
+                Span::styled("  │ ", Style::default().fg(accent())),
+                Span::styled(part, action_style(current).bg(card())),
             ]));
         }
     }
@@ -115,7 +121,7 @@ pub(super) fn render(message: &Message, width: usize, app: &AppState) -> Rendere
             }
             lines.push(Line::from(vec![
                 action_gutter(selected, current),
-                Span::styled(part, action_style(current)),
+                Span::styled(part, action_style(current).bg(card())),
             ]));
         }
     }
@@ -163,13 +169,17 @@ fn body(message: &Message, width: usize, app: &AppState) -> Vec<super::entities:
     body.extend(
         super::polls::transcript(message, width, app)
             .into_iter()
-            .map(|row| super::entities::Row {
-                line: row.line,
-                action: Some(if row.spoiler {
-                    MessageAction::Spoilers
-                } else {
-                    MessageAction::Poll
-                }),
+            .map(|row| {
+                let mut line = row.line;
+                line.style = line.style.bg(card());
+                super::entities::Row {
+                    line,
+                    action: Some(if row.spoiler {
+                        MessageAction::Spoilers
+                    } else {
+                        MessageAction::Poll
+                    }),
+                }
             }),
     );
     body.extend(super::reactions::transcript(message, width));
@@ -178,14 +188,14 @@ fn body(message: &Message, width: usize, app: &AppState) -> Vec<super::entities:
 
 fn action_gutter(selected: bool, current: bool) -> Span<'static> {
     if current {
-        Span::styled("› ", Style::default().fg(ACCENT).bold())
+        Span::styled("› ", Style::default().fg(accent()).bold())
     } else {
         gutter(selected)
     }
 }
 
 fn action_style(current: bool) -> Style {
-    let style = Style::default().fg(ACCENT);
+    let style = Style::default().fg(accent());
     if current { style.bold() } else { style }
 }
 
@@ -194,6 +204,7 @@ fn header(
     width: usize,
     selected: bool,
     show_delivery: bool,
+    avatars: bool,
 ) -> Vec<Line<'static>> {
     let mut label = message.sender_username.as_ref().map_or_else(
         || message.sender.clone(),
@@ -207,11 +218,18 @@ fn header(
             crate::model::Delivery::Failed => " · 失败",
         });
     }
-    super::wrapping::ranges(&label, width, true)
+    let avatar_width = usize::from(avatars) * 2;
+    super::wrapping::ranges(&label, width.saturating_sub(avatar_width), true)
         .into_iter()
-        .map(|row| {
+        .enumerate()
+        .map(|(index, row)| {
             let split = message.sender.len().clamp(row.start, row.end);
-            let mut spans = vec![gutter(selected)];
+            let mut spans = Vec::new();
+            if avatars && index == 0 {
+                spans.push(avatar(message));
+                spans.push(Span::raw(" "));
+            }
+            spans.push(gutter(selected));
             if row.start < split {
                 spans.push(Span::styled(
                     label[row.start..split].to_owned(),
@@ -221,7 +239,7 @@ fn header(
             if split < row.end {
                 spans.push(Span::styled(
                     label[split..row.end].to_owned(),
-                    Style::default().fg(ACCENT),
+                    Style::default().fg(accent()),
                 ));
             }
             Line::from(spans)
@@ -229,7 +247,26 @@ fn header(
         .collect()
 }
 
+fn avatar(message: &Message) -> Span<'static> {
+    let initial = message
+        .sender
+        .chars()
+        .next()
+        .map(|character| character.to_uppercase().collect::<String>())
+        .unwrap_or_else(|| "?".to_owned());
+    Span::styled(
+        super::truncate_cells(&initial, 1),
+        Style::default()
+            .fg(super::selected_text())
+            .bg(author_color(message))
+            .bold(),
+    )
+}
+
 fn author_color(message: &Message) -> Color {
+    if crate::theme::current() == crate::theme::ThemeKind::Mono {
+        return accent();
+    }
     const PALETTE: [Color; 6] = [
         Color::Cyan,
         Color::Magenta,
@@ -375,8 +412,8 @@ fn append_message_actions(
             );
         } else {
             result.push(Line::from(vec![
-                Span::styled(continuation.to_owned(), Style::default().fg(MUTED)),
-                Span::styled(label, Style::default().fg(MUTED)),
+                Span::styled(continuation.to_owned(), Style::default().fg(muted())),
+                Span::styled(label, Style::default().fg(muted())),
             ]));
         }
     }
@@ -396,13 +433,13 @@ fn push_action_lines(
 ) {
     for part in wrap_cells(label, width) {
         let row = lines.len();
-        let mut prefix_style = Style::default().fg(MUTED);
-        let mut action_style = Style::default().fg(ACCENT);
+        let mut prefix_style = Style::default().fg(muted());
+        let mut action_style = Style::default().fg(accent()).bg(card());
         if underlined {
             action_style = action_style.add_modifier(Modifier::UNDERLINED);
         }
         if selected {
-            prefix_style = prefix_style.fg(ACCENT).bold();
+            prefix_style = prefix_style.fg(accent()).bold();
             action_style = action_style.bold();
         }
         lines.push(Line::from(vec![

@@ -1,6 +1,6 @@
 use super::{
-    AppState, Clear, Frame, MUTED, Paragraph, Position, Rect, Style, centered, editor_lines,
-    input_cursor, pane_block,
+    AppState, Clear, Frame, Paragraph, Position, Rect, Style, centered, editor_lines, input_cursor,
+    muted, pane_block,
 };
 use ratatui::text::{Line, Text};
 
@@ -31,7 +31,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     frame.render_widget(block, popup);
     let Some(edit) = app.message_edit() else {
         frame.render_widget(
-            Paragraph::new("正在加载原消息…").style(Style::default().fg(MUTED)),
+            Paragraph::new("正在加载原消息…").style(Style::default().fg(muted())),
             inner,
         );
         return;

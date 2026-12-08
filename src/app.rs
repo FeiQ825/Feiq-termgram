@@ -572,6 +572,8 @@ impl App {
     }
 
     fn apply_image_settings(&mut self) {
+        crate::theme::set(self.settings.theme);
+        self.keymap.messages.spacing = self.settings.density.spacing();
         self.keymap.messages.images = if self.settings.inline_images {
             crate::transcript::Images::Inline
         } else {
@@ -596,6 +598,17 @@ impl App {
     #[must_use]
     pub const fn settings_selection(&self) -> usize {
         self.settings_selection
+    }
+
+    #[must_use]
+    pub fn statusline_visible(&self) -> bool {
+        self.keymap.statusline.enabled
+            && self.settings.statusline_mode != crate::theme::StatuslineMode::Hidden
+    }
+
+    #[must_use]
+    pub fn statusline_compact(&self) -> bool {
+        self.settings.statusline_mode == crate::theme::StatuslineMode::Compact
     }
 
     /// The open proxy editor, when the shortcut opened it.
@@ -2956,18 +2969,22 @@ impl App {
             return Vec::new();
         }
         let normalized = sanitize_terminal_text(&text.replace("\r\n", "\n").replace('\r', "\n"));
+        let image_drop = self.screen == Screen::Main
+            && self.keymap.attachments.auto_attach_images
+            && crate::staging::image_path_candidate(&normalized);
+        let path_drop = self.screen == Screen::Main
+            && self.keymap.attachments.auto_attach_paths
+            && crate::staging::path_candidate(&normalized);
         if self.screen == Screen::Main
             && matches!(self.mode, Mode::Navigate | Mode::Compose)
-            && self.focus == Focus::Conversation
             && self.active_chat_id.is_some()
+            && (self.focus == Focus::Conversation || image_drop || path_drop)
         {
-            if self.keymap.attachments.auto_attach_paths {
-                return self.prepare_attachments(normalized, true);
-            }
-            if self.keymap.attachments.auto_attach_images
-                && crate::staging::image_path_candidate(&normalized)
-            {
+            if image_drop {
                 return self.paste_image_paths(normalized);
+            }
+            if path_drop {
+                return self.prepare_attachments(normalized, true);
             }
             self.mode = Mode::Compose;
         }
@@ -3464,7 +3481,7 @@ impl App {
                 self.settings_selection = self.settings_selection.saturating_sub(1);
             }
             KeyAction::Down | KeyAction::Character('j') => {
-                self.settings_selection = self.settings_selection.saturating_add(1).min(14);
+                self.settings_selection = self.settings_selection.saturating_add(1).min(19);
             }
             KeyAction::Enter | KeyAction::Left | KeyAction::Right | KeyAction::Character(' ') => {
                 return self.activate_selected_setting();
@@ -3477,32 +3494,48 @@ impl App {
                 self.settings_selection = 1;
                 self.toggle_selected_setting();
             }
-            KeyAction::Character('d') => {
+            KeyAction::Character('t') => {
                 self.settings_selection = 2;
                 self.toggle_selected_setting();
             }
-            KeyAction::Character('m') => {
+            KeyAction::Character('l') => {
                 self.settings_selection = 3;
                 self.toggle_selected_setting();
             }
-            KeyAction::Character('i') => {
+            KeyAction::Character('d') => {
                 self.settings_selection = 4;
                 self.toggle_selected_setting();
             }
-            KeyAction::Character('n') => {
+            KeyAction::Character('a') => {
                 self.settings_selection = 5;
                 self.toggle_selected_setting();
             }
-            KeyAction::Character('o') => {
+            KeyAction::Character('b') => {
                 self.settings_selection = 6;
                 self.toggle_selected_setting();
             }
+            KeyAction::Character('m') => {
+                self.settings_selection = 8;
+                self.toggle_selected_setting();
+            }
+            KeyAction::Character('i') => {
+                self.settings_selection = 9;
+                self.toggle_selected_setting();
+            }
+            KeyAction::Character('n') => {
+                self.settings_selection = 10;
+                self.toggle_selected_setting();
+            }
+            KeyAction::Character('o') => {
+                self.settings_selection = 11;
+                self.toggle_selected_setting();
+            }
             KeyAction::Character('w') => {
-                self.settings_selection = 7;
+                self.settings_selection = 12;
                 return self.activate_selected_setting();
             }
             KeyAction::Character('x') => {
-                self.settings_selection = 12;
+                self.settings_selection = 17;
                 return self.activate_selected_setting();
             }
             KeyAction::Redraw => self.force_redraw = true,
@@ -3665,40 +3698,40 @@ impl App {
 
     fn activate_selected_setting(&mut self) -> Vec<TelegramCommand> {
         match self.settings_selection {
-            8 => {
+            13 => {
                 self.mode_before_accounts = Mode::Settings;
                 self.mode = Mode::Accounts;
                 self.account_selection = usize::from(self.settings.active_account - 1);
                 self.status_message = None;
                 return Vec::new();
             }
-            9 => {
+            14 => {
                 self.open_proxy_editor();
                 return Vec::new();
             }
-            10 => {
+            15 => {
                 self.configuration.status_scroll = 0;
                 self.mode = Mode::Status;
                 return Vec::new();
             }
-            11 => {
+            16 => {
                 self.mode_before_help = Mode::Settings;
                 self.mode = Mode::Help;
                 self.help.scroll = 0;
                 return Vec::new();
             }
-            12 => {
+            17 => {
                 self.status_message = Some("正在清理下载缓存…".to_owned());
                 return vec![TelegramCommand::ClearMediaCache];
             }
-            13 => {
+            18 => {
                 if let Some(chat_id) = self.active_chat_id {
                     return self.clear_chat_media(chat_id);
                 }
                 self.status_message = Some("先打开一个聊天，再清理它的附件".to_owned());
                 return Vec::new();
             }
-            14 => {
+            19 => {
                 let directory = self
                     .settings_path
                     .as_deref()
@@ -3714,7 +3747,7 @@ impl App {
             }
             _ => {}
         }
-        if self.settings_selection == 7 {
+        if self.settings_selection == 12 {
             let previous = self.settings.clone();
             let current = self
                 .settings
@@ -3759,33 +3792,46 @@ impl App {
                 self.settings.release_channel = self.settings.release_channel.toggled();
             }
             2 => {
-                self.settings.download_behavior = self.settings.download_behavior.toggled();
+                self.settings.theme = self.settings.theme.next();
             }
             3 => {
-                self.settings.show_message_ids = !self.settings.show_message_ids;
+                self.settings.layout = self.settings.layout.next();
             }
             4 => {
-                self.settings.inline_images = !self.settings.inline_images;
-                self.apply_image_settings();
+                self.settings.density = self.settings.density.next();
             }
             5 => {
+                self.settings.message_avatars = !self.settings.message_avatars;
+            }
+            6 => {
+                self.settings.statusline_mode = self.settings.statusline_mode.next();
+            }
+            7 => {
+                self.settings.download_behavior = self.settings.download_behavior.toggled();
+            }
+            8 => {
+                self.settings.show_message_ids = !self.settings.show_message_ids;
+            }
+            9 => {
+                self.settings.inline_images = !self.settings.inline_images;
+            }
+            10 => {
                 let current = self
                     .settings
                     .notifications_enabled
                     .unwrap_or(self.keymap.notifications.enabled);
                 self.settings.notifications_enabled = Some(!current);
-                self.apply_image_settings();
             }
-            6 => {
+            11 => {
                 let current = self
                     .settings
                     .show_online
                     .unwrap_or(self.keymap.presence.online);
                 self.settings.show_online = Some(!current);
-                self.apply_image_settings();
             }
             _ => return,
         }
+        self.apply_image_settings();
         let Some(path) = self.settings_path.as_deref() else {
             self.status_message = Some("设置只在本次运行中生效".to_owned());
             return;
@@ -7127,6 +7173,30 @@ mod tests {
     }
 
     #[test]
+    fn pasted_existing_paths_prepare_attachments_instead_of_text() {
+        let mut app = ready_app();
+        open_first(&mut app);
+        let root = tempfile::tempdir().unwrap();
+        let archive = root.path().join("复变函数与积分变换.zip");
+        std::fs::write(&archive, b"zip").unwrap();
+        let path = archive.to_string_lossy().into_owned();
+        let commands = app.update(AppEvent::Paste(path.clone()));
+        assert!(
+            matches!(
+                commands.as_slice(),
+                [TelegramCommand::PrepareAttachments(request)]
+                    if matches!(&request.input, crate::staging::Input::Paths(value) if value == &path)
+            ),
+            "{commands:?}"
+        );
+        assert!(
+            app.active_draft()
+                .is_none_or(|draft| draft.value().is_empty())
+        );
+        assert!(app.preparing_attachments());
+    }
+
+    #[test]
     fn restored_drafts_preserve_cursor_reply_and_account_identity() {
         let mut app = ready_app();
         let saved = crate::drafts::Stored {
@@ -8122,7 +8192,7 @@ mod tests {
                 .buffer()
                 .content
                 .iter()
-                .any(|cell| { cell.symbol() == "图" && cell.fg == ratatui::style::Color::Black })
+                .any(|cell| { cell.symbol() == "图" && cell.fg == crate::theme::selected_text() })
         );
         app.handle_key(&KeyEvent::new(KeyCode::Enter, Modifiers::empty()));
         assert!(!app.help.editing);
@@ -8163,8 +8233,8 @@ mod tests {
             Settings {
                 automatic_update_checks: false,
                 release_channel: ReleaseChannel::Prerelease,
-                download_behavior: DownloadBehavior::CacheOnly,
-                show_message_ids: true,
+                theme: crate::theme::ThemeKind::Dark,
+                layout: crate::theme::LayoutMode::Three,
                 ..Settings::default()
             }
         );
@@ -8456,15 +8526,17 @@ mod tests {
             1
         );
         app.keymap.attachments.auto_attach_images = false;
+        app.keymap.attachments.auto_attach_paths = false;
         assert!(app.update(AppEvent::Paste(pasted.clone())).is_empty());
         assert_eq!(app.active_draft().unwrap().value(), pasted);
     }
 
     #[test]
-    fn plain_path_paste_remains_text_even_when_the_file_exists() {
+    fn plain_path_paste_remains_text_when_auto_attach_is_disabled() {
         let mut app = ready_app();
         open_first(&mut app);
         app.mode = Mode::Navigate;
+        app.keymap.attachments.auto_attach_paths = false;
         let file = tempfile::NamedTempFile::new().expect("fixture");
         let text = format!("'{}'", file.path().display());
         assert!(app.update(AppEvent::Paste(text.clone())).is_empty());
@@ -8578,7 +8650,18 @@ mod tests {
         let paste = AppEvent::Paste(path.display().to_string());
 
         app.focus = Focus::Chats;
-        assert!(app.update(paste.clone()).is_empty());
+        let commands = app.update(paste.clone());
+        assert!(
+            matches!(
+                commands.as_slice(),
+                [TelegramCommand::PrepareAttachments(_)]
+            ),
+            "a drop while the chat list is focused may attach, never send"
+        );
+        assert!(!commands.iter().any(|command| matches!(
+            command,
+            TelegramCommand::SendMessage { .. } | TelegramCommand::SendAttachment { .. }
+        )));
         app.focus = Focus::Conversation;
         app.mode = Mode::Filter;
         assert!(app.update(paste.clone()).is_empty());
@@ -11537,7 +11620,7 @@ mod tests {
         let mut app = App::new();
         app.screen = Screen::Main;
         app.mode = Mode::Settings;
-        app.settings_selection = 12;
+        app.settings_selection = 17;
         assert_eq!(
             app.handle_action(KeyAction::Enter),
             [TelegramCommand::ClearMediaCache]

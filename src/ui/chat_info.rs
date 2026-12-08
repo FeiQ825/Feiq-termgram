@@ -1,5 +1,5 @@
 use super::{
-    AppState, Clear, Frame, MUTED, Paragraph, Rect, Style, centered, pane_block, wrap_cells,
+    AppState, Clear, Frame, Paragraph, Rect, Style, centered, muted, pane_block, wrap_cells,
 };
 use crate::{chat_info::Content, event::ConnectionStatus};
 use ratatui::text::Line;
@@ -86,7 +86,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         .min(wrapped.len().saturating_sub(usize::from(inner.height)));
     frame.render_widget(
         Paragraph::new(wrapped)
-            .style(Style::default().fg(MUTED))
+            .style(Style::default().fg(muted()))
             .scroll((u16::try_from(app.chat_info.scroll).unwrap_or(u16::MAX), 0)),
         inner,
     );

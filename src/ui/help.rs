@@ -1,10 +1,10 @@
 //! Yazi-style help filtering with the existing editor, keymap and cell wrapping.
-use super::{ACCENT, MUTED, WARNING, centered, clamp_u16, wrapping};
+use super::{accent, centered, clamp_u16, muted, selected_text, warning, wrapping};
 use crate::{app::AppState, keymap::Context};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Position, Rect},
-    style::{Color, Style},
+    style::Style,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, Paragraph},
 };
@@ -16,7 +16,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let block = Block::new()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(ACCENT))
+        .border_style(Style::default().fg(accent()))
         .title(" 帮助 ");
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
@@ -52,13 +52,13 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         } else {
             "搜索按键、说明、上下文和命令".to_owned()
         })
-        .style(Style::default().fg(MUTED)),
+        .style(Style::default().fg(muted())),
         areas[1],
     );
     if lines.is_empty() {
         lines.push(Line::styled(
             "没有匹配的快捷键或命令",
-            Style::default().fg(MUTED),
+            Style::default().fg(muted()),
         ));
     }
     app.help.scroll = app
@@ -89,7 +89,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         )
     };
     frame.render_widget(
-        Paragraph::new(hint).style(Style::default().fg(MUTED)),
+        Paragraph::new(hint).style(Style::default().fg(muted())),
         areas[3],
     );
 }
@@ -105,7 +105,7 @@ fn render_query(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let scroll = column.saturating_sub(usize::from(area.width.saturating_sub(1)));
     frame.render_widget(
         Paragraph::new(text)
-            .style(Style::default().fg(ACCENT))
+            .style(Style::default().fg(accent()))
             .scroll((0, clamp_u16(scroll))),
         area,
     );
@@ -131,7 +131,7 @@ fn highlight(source: &str, row: Range<usize>, matches: &[Range<usize>]) -> Line<
         }
         spans.push(Span::styled(
             source[start..end].to_owned(),
-            Style::default().fg(Color::Black).bg(WARNING).bold(),
+            Style::default().fg(selected_text()).bg(warning()).bold(),
         ));
         cursor = end;
     }

@@ -1,6 +1,6 @@
 //! Draft review uses the same table and asynchronous image renderer as chats.
 use super::{
-    ACCENT, MUTED, WARNING, clamp_u16, pane_block, transcript::human_size, truncate_cells,
+    accent, clamp_u16, muted, pane_block, transcript::human_size, truncate_cells, warning,
 };
 use crate::{
     app::AppState,
@@ -50,7 +50,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             } else {
                 "还没有附件。添加文件后，发送前可以在这里检查。"
             })
-            .style(Style::default().fg(MUTED)),
+            .style(Style::default().fg(muted())),
             inner,
         );
     } else {
@@ -68,9 +68,9 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                         usize::from(inner.width.saturating_sub(22)),
                     )),
                     Cell::from(if file.as_photo { "图片" } else { "文件" })
-                        .style(Style::default().fg(ACCENT)),
+                        .style(Style::default().fg(accent())),
                     Cell::from(Line::from(human_size(file.size)).alignment(Alignment::Right))
-                        .style(Style::default().fg(MUTED)),
+                        .style(Style::default().fg(muted())),
                 ])
             })
             .collect::<Vec<_>>();
@@ -103,7 +103,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     }
     if let Some(notice) = &app.status_message {
         frame.render_widget(
-            Paragraph::new(notice.as_str()).style(Style::default().fg(WARNING)),
+            Paragraph::new(notice.as_str()).style(Style::default().fg(warning())),
             rows[1],
         );
     }
@@ -136,12 +136,12 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         )
     };
     frame.render_widget(
-        Paragraph::new(controls).style(Style::default().fg(MUTED)),
+        Paragraph::new(controls).style(Style::default().fg(muted())),
         footer[0],
     );
     frame.render_widget(
         Paragraph::new(close)
-            .style(Style::default().fg(MUTED))
+            .style(Style::default().fg(muted()))
             .alignment(Alignment::Right),
         footer[1],
     );
@@ -156,7 +156,7 @@ pub(super) fn composer_summary(frame: &mut Frame<'_>, inner: Rect, app: &mut App
             format!("{} 附件 · 点击管理", app.draft_attachments().len())
         };
         frame.render_widget(
-            Paragraph::new(label).style(Style::default().fg(ACCENT)),
+            Paragraph::new(label).style(Style::default().fg(accent())),
             rows[0],
         );
         app.set_composer_attachment_region(Some((

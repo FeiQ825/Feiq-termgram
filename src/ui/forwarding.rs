@@ -1,5 +1,5 @@
 use super::{
-    AppState, Clear, Constraint, Frame, Layout, MUTED, Paragraph, Rect, Style, Wrap, centered,
+    AppState, Clear, Constraint, Frame, Layout, Paragraph, Rect, Style, Wrap, centered, muted,
     pane_block, render_notice, wrapped_height,
 };
 
@@ -50,7 +50,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     frame.render_widget(
         Paragraph::new(notice)
             .wrap(Wrap { trim: true })
-            .style(Style::default().fg(MUTED)),
+            .style(Style::default().fg(muted())),
         rows[2],
     );
 }

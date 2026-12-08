@@ -22,7 +22,7 @@ mod stickers;
 mod text_view;
 mod transcript;
 mod wrapping;
-use chrono::Local;
+use chrono::{Datelike, Local};
 use qrcode::{Color as QrColor, QrCode};
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Position, Rect};
@@ -41,11 +41,9 @@ use crate::input::TextInput;
 use crate::keymap::Context;
 use crate::model::{AttachmentKind, Message};
 
-const ACCENT: Color = Color::Rgb(51, 144, 236);
-const MUTED: Color = Color::DarkGray;
-const SUCCESS: Color = Color::Rgb(126, 211, 166);
-const WARNING: Color = Color::Rgb(245, 194, 107);
-const DANGER: Color = Color::Rgb(242, 139, 130);
+pub(super) use crate::theme::{
+    accent, border, card, danger, muted, panel, selected_text, success, text, warning,
+};
 // Terminal QR renderers such as qr-cli use a compact two-module border. A
 // quiet zone is still required for reliable finder-pattern detection, but a
 // full four-module print margin makes short-lived login tokens unnecessarily
@@ -76,17 +74,23 @@ pub(crate) fn buffer_text(buffer: &ratatui::buffer::Buffer) -> String {
 }
 
 pub fn render(frame: &mut Frame<'_>, app: &mut AppState) {
+    crate::theme::set(app.settings().theme);
+    let palette = crate::theme::palette();
+    let area = frame.area();
+    frame.render_widget(
+        Block::new().style(Style::default().fg(palette.text).bg(palette.background)),
+        area,
+    );
     app.set_visible_polls(Vec::new());
     app.set_visible_reactions(Vec::new());
     app.reactions.hit_rows.clear();
     app.polls.hit_rows.clear();
-    let area = frame.area();
     app.clear_message_hit_regions();
     if area.width < 40 || area.height < 10 {
         frame.render_widget(
             Paragraph::new("终端窗口太小\n至少需要 40 × 10")
                 .alignment(Alignment::Center)
-                .style(Style::default().fg(WARNING)),
+                .style(Style::default().fg(warning())),
             area,
         );
         return;
@@ -135,19 +139,19 @@ fn render_connecting(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let mut lines = vec![
         Line::from(Span::styled(
             format!("Termgram · 账号 {}", app.active_account()),
-            Style::default().fg(ACCENT).bold(),
+            Style::default().fg(accent()).bold(),
         )),
         Line::from(""),
         Line::from(format!("{spinner}  正在连接 Telegram…")),
         Line::from(Span::styled(
             format!("{}，p 代理", account_controls(app, Context::Global)),
-            Style::default().fg(MUTED),
+            Style::default().fg(muted()),
         )),
     ];
     if let Some(message) = &app.status_message {
         lines.push(Line::from(Span::styled(
             message.as_str(),
-            Style::default().fg(WARNING),
+            Style::default().fg(warning()),
         )));
     }
     render_centered_notice(frame, area, lines);
@@ -190,7 +194,7 @@ fn render_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, phase: &AuthPh
         Block::new()
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(ACCENT))
+            .border_style(Style::default().fg(accent()))
             .title(format!(" Termgram · 账号 {} · 登录 ", app.active_account())),
         popup,
     );
@@ -225,7 +229,7 @@ fn render_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, phase: &AuthPh
     frame.render_widget(
         Paragraph::new(vec![
             Line::from(Span::styled(title, Style::default().bold())),
-            Line::from(Span::styled(detail, Style::default().fg(MUTED))),
+            Line::from(Span::styled(detail, Style::default().fg(muted()))),
         ])
         .wrap(Wrap { trim: true }),
         chunks[0],
@@ -244,16 +248,16 @@ fn render_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, phase: &AuthPh
         !app.auth_is_submitting(),
     );
     if let Some(message) = &app.status_message {
-        render_notice(frame, chunks[2], message, DANGER);
+        render_notice(frame, chunks[2], message, danger());
     } else if let Some(message) = app.auth_progress_label() {
         render_notice(
             frame,
             chunks[2],
             &format!("{}  {message}", spinner(app.tick)),
-            WARNING,
+            warning(),
         );
     }
-    render_notice(frame, chunks[3], &footer, MUTED);
+    render_notice(frame, chunks[3], &footer, muted());
 }
 
 fn render_qr_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, url: &str) {
@@ -293,7 +297,7 @@ fn render_qr_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, url: &str) 
     let (guidance, style) = if let Some(message) = &app.status_message {
         (
             format!("{message} · {display} 切换显示 · {cancel} 手机号 · {accounts}"),
-            Style::default().fg(DANGER),
+            Style::default().fg(danger()),
         )
     } else {
         let alternative = match mode {
@@ -305,7 +309,7 @@ fn render_qr_auth(frame: &mut Frame<'_>, area: Rect, app: &AppState, url: &str) 
                 "{} 手机 Telegram：设置 → 设备 → 连接桌面设备 · {display} {alternative} · {cancel} 手机号 · {accounts}",
                 spinner(app.tick),
             ),
-            Style::default().fg(WARNING).bold(),
+            Style::default().fg(warning()).bold(),
         )
     };
     let guidance_height = wrapped_height(&guidance, area.width);
@@ -351,14 +355,14 @@ fn render_qr_unavailable(frame: &mut Frame<'_>, area: Rect, app: &AppState, mess
         vec![
             Line::from(Span::styled(
                 "Termgram · 扫码登录",
-                Style::default().fg(ACCENT).bold(),
+                Style::default().fg(accent()).bold(),
             )),
             Line::from(""),
             Line::from(message),
             Line::from(""),
             Line::from(Span::styled(
                 format!("{} 退出", app.keymap.hint(Context::Input, "quit")),
-                Style::default().fg(MUTED),
+                Style::default().fg(muted()),
             )),
         ],
     );
@@ -462,16 +466,52 @@ fn render_main(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         render_compose_fullscreen(frame, area, app);
         return;
     }
+    let layout = app.settings().layout;
     let narrow = area.width < crate::sidebar::MIN_SPLIT_WIDTH;
-    let conversation_only =
-        app.active_chat_id.is_some() && (app.sidebar_hidden || (narrow && app.narrow_conversation));
-    let sidebar_width = app.keymap.sidebar.width_for(area.width);
-    let editor_width = if narrow || conversation_only {
-        area.width
-    } else {
-        area.width.saturating_sub(sidebar_width)
+    let single = match layout {
+        crate::theme::LayoutMode::Single => true,
+        crate::theme::LayoutMode::Auto
+        | crate::theme::LayoutMode::Three
+        | crate::theme::LayoutMode::Two => narrow,
     };
-    let composer_height = composer_height(app, editor_width);
+    let single_conversation = match layout {
+        crate::theme::LayoutMode::Single => app.focus == Focus::Conversation,
+        crate::theme::LayoutMode::Auto
+        | crate::theme::LayoutMode::Three
+        | crate::theme::LayoutMode::Two => app.narrow_conversation,
+    };
+    let conversation_only =
+        app.active_chat_id.is_some() && (app.sidebar_hidden || (single && single_conversation));
+    let single_browse = single && !conversation_only;
+    let sidebar_width = app.keymap.sidebar.width_for(area.width);
+    let three_columns = !single
+        && !conversation_only
+        && app.active_chat_id.is_some()
+        && area.width >= sidebar_width.saturating_add(66)
+        && match layout {
+            crate::theme::LayoutMode::Three => area.width >= 96,
+            crate::theme::LayoutMode::Auto => area.width >= 140,
+            crate::theme::LayoutMode::Two | crate::theme::LayoutMode::Single => false,
+        };
+    let details_width = if three_columns {
+        30_u16.min(area.width.saturating_sub(48 + sidebar_width))
+    } else {
+        0
+    };
+    let sidebar_columns = if !single && !conversation_only {
+        sidebar_width
+    } else {
+        0
+    };
+    let editor_width = area
+        .width
+        .saturating_sub(sidebar_columns)
+        .saturating_sub(details_width);
+    let composer_height = if single_browse {
+        0
+    } else {
+        composer_height(app, editor_width)
+    };
     let notice_height = app.status_message.as_deref().map_or(0, |message| {
         wrapped_height(message, area.width)
             .min(area.height.saturating_sub(composer_height + 6).max(1))
@@ -479,11 +519,11 @@ fn render_main(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let rows = Layout::vertical([
         Constraint::Min(5),
         Constraint::Length(notice_height),
-        Constraint::Length(u16::from(app.keymap.statusline.enabled)),
+        Constraint::Length(u16::from(app.statusline_visible())),
     ])
     .split(area);
 
-    let conversation_area = if !narrow && !conversation_only {
+    let conversation_area = if !single && !conversation_only {
         let panes = Layout::horizontal([Constraint::Length(sidebar_width), Constraint::Min(48)])
             .split(rows[0]);
         chats::render(frame, panes[0], app);
@@ -491,23 +531,36 @@ fn render_main(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     } else {
         rows[0]
     };
+    let (conversation_area, details_area) = if three_columns {
+        let panes = Layout::horizontal([
+            Constraint::Min(48),
+            Constraint::Length(details_width.max(1)),
+        ])
+        .split(conversation_area);
+        (panes[0], Some(panes[1]))
+    } else {
+        (conversation_area, None)
+    };
     let content = Layout::vertical([Constraint::Min(3), Constraint::Length(composer_height)])
         .split(conversation_area);
-    if narrow && !conversation_only {
+    if single_browse || (narrow && !single && !conversation_only) {
         chats::render(frame, content[0], app);
     } else {
         render_conversation(frame, content[0], app);
     }
+    if let Some(details) = details_area {
+        render_details(frame, details, app);
+    }
     if composer_height == 0 {
         app.set_composer_region((0, 0, 0, 0));
     } else {
-        render_composer(frame, content[1], app, conversation_only || !narrow);
+        render_composer(frame, content[1], app, !single_browse);
     }
     if app.mode == Mode::Compose {
         completion::render(frame, app);
     }
     if let Some(message) = &app.status_message {
-        render_notice(frame, rows[1], message, WARNING);
+        render_notice(frame, rows[1], message, warning());
     }
     statusline::render(frame, rows[2], app);
 
@@ -606,7 +659,7 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                 app.keymap.hint(Context::Chats, "open")
             ))
             .alignment(Alignment::Center)
-            .style(Style::default().fg(MUTED)),
+            .style(Style::default().fg(muted())),
             vertically_centered(inner, 1),
         );
         return;
@@ -623,7 +676,7 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         );
         frame.render_widget(
             Paragraph::new(truncate_cells(&label, usize::from(inner.width)))
-                .style(Style::default().fg(ACCENT)),
+                .style(Style::default().fg(accent())),
             Rect { height: 1, ..inner },
         );
         inner.y = inner.y.saturating_add(1);
@@ -643,7 +696,7 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         frame.render_widget(
             Paragraph::new(text)
                 .alignment(Alignment::Center)
-                .style(Style::default().fg(MUTED)),
+                .style(Style::default().fg(muted())),
             vertically_centered(inner, 1),
         );
         return;
@@ -655,12 +708,21 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let mut lines = Vec::new();
     let mut layouts = Vec::with_capacity(messages.len());
     let mut media_rows = Vec::new();
+    let mut previous_date = None;
     for (index, message) in messages.iter().enumerate() {
         let start = lines.len();
+        let date = message.timestamp.with_timezone(&chrono::Local).date_naive();
+        if previous_date.is_some_and(|previous| previous != date) {
+            lines.push(Line::styled(
+                format!("  ── {} ──", date_label(date)),
+                Style::default().fg(muted()),
+            ));
+        }
+        previous_date = Some(date);
         if app.unread_separator() == Some(message.id) {
             lines.push(Line::styled(
                 "  ── 未读消息 ──",
-                Style::default().fg(ACCENT),
+                Style::default().fg(accent()),
             ));
         }
         let content_start = lines.len();
@@ -820,7 +882,7 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                 .y
                 .saturating_add(clamp_u16(row.saturating_sub(scroll)));
             frame.render_widget(
-                Paragraph::new("▧").style(Style::default().fg(MUTED)),
+                Paragraph::new("▧").style(Style::default().fg(muted())),
                 Rect::new(viewport.x, y, width, 1),
             );
         }
@@ -906,6 +968,111 @@ fn render_conversation(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     render_new_message_badge(frame, inner, app.new_messages_while_scrolled);
 }
 
+fn render_details(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
+    let block = pane_block(" 会话概览 ".to_owned(), false);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let Some(chat) = app.active_chat() else {
+        return;
+    };
+    let kind = match chat.kind {
+        crate::model::ChatKind::Direct => "私聊",
+        crate::model::ChatKind::Group => "群组",
+        crate::model::ChatKind::Channel => "频道",
+    };
+    let width = usize::from(inner.width);
+    let field = |label: &str, value: String| {
+        Line::from(vec![
+            Span::styled(format!("{label:<6}"), Style::default().fg(muted())),
+            Span::styled(
+                truncate_cells(&value, width.saturating_sub(7)),
+                Style::default().fg(text()),
+            ),
+        ])
+    };
+    let mut lines = vec![
+        Line::styled(
+            truncate_cells(&chat.title, width),
+            Style::default().fg(accent()).bold(),
+        ),
+        Line::from(""),
+        field("类型", kind.to_owned()),
+        field("未读", chat.unread.to_string()),
+        field("消息", app.active_messages().len().to_string()),
+        field("最近", chat.activity_label(chrono::Local::now())),
+    ];
+    if let Some((message, count)) = app.pinned_summary() {
+        lines.push(Line::from(""));
+        lines.push(Line::styled(
+            format!(
+                "{} 置顶{}",
+                icons::Icons(app.keymap.nerd_font).pin(),
+                count.map_or(String::new(), |count| format!(" ({count})"))
+            ),
+            Style::default().fg(accent()),
+        ));
+        lines.push(Line::styled(
+            truncate_cells(
+                &crate::model::sanitize_terminal_line(&message.preview_text()),
+                width,
+            ),
+            Style::default().fg(muted()),
+        ));
+    }
+    if let Some(message) = app.inspected_message() {
+        lines.push(Line::from(""));
+        lines.push(Line::styled(
+            "当前消息",
+            Style::default().fg(accent()).bold(),
+        ));
+        lines.push(field("发送者", message.sender.clone()));
+        lines.push(field(
+            "时间",
+            message
+                .timestamp
+                .with_timezone(&chrono::Local)
+                .format("%m-%d %H:%M")
+                .to_string(),
+        ));
+        lines.push(field(
+            "状态",
+            match message.delivery {
+                crate::model::Delivery::Pending => "发送中",
+                crate::model::Delivery::Sent => "已发送",
+                crate::model::Delivery::Read => "已读",
+                crate::model::Delivery::Failed => "失败",
+            }
+            .to_owned(),
+        ));
+        let preview = crate::model::sanitize_terminal_line(&message.preview_text());
+        for row in wrap_cells(&preview, width.max(1)).into_iter().take(6) {
+            lines.push(Line::styled(row, Style::default().fg(muted())));
+        }
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::styled(
+        format!(
+            "{} 切换焦点   ^P 命令\n? 帮助   A-Enter 全屏输入",
+            app.keymap.hint(Context::Chats, "focus")
+        ),
+        Style::default().fg(muted()),
+    ));
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+}
+
+fn date_label(date: chrono::NaiveDate) -> String {
+    let today = chrono::Local::now().date_naive();
+    if date == today {
+        "今天".to_owned()
+    } else if date == today.pred_opt().unwrap_or(today) {
+        "昨天".to_owned()
+    } else if date.year() == today.year() {
+        date.format("%m月%d日").to_string()
+    } else {
+        date.format("%Y年%m月%d日").to_string()
+    }
+}
+
 struct MessageLayout {
     id: i32,
     start: usize,
@@ -926,7 +1093,7 @@ fn render_new_message_badge(frame: &mut Frame<'_>, area: Rect, count: usize) {
         1,
     );
     frame.render_widget(
-        Paragraph::new(label).style(Style::default().fg(Color::Black).bg(ACCENT)),
+        Paragraph::new(label).style(Style::default().fg(selected_text()).bg(accent())),
         badge,
     );
 }
@@ -949,7 +1116,7 @@ fn render_compose_fullscreen(frame: &mut Frame<'_>, area: Rect, app: &mut AppSta
     let block = pane_block(format!(" {title} "), true).title_bottom(
         Line::from(Span::styled(
             crate::model::sanitize_terminal_line(&hint),
-            Style::default().fg(MUTED),
+            Style::default().fg(muted()),
         ))
         .alignment(Alignment::Right),
     );
@@ -973,7 +1140,7 @@ fn render_compose_fullscreen(frame: &mut Frame<'_>, area: Rect, app: &mut AppSta
         .map_or((0, 0), |input| input_cursor(input, left[0].width.max(1)));
     let vertical_scroll = row.saturating_sub(left[0].height.saturating_sub(1));
     let text = if input_value.is_empty() {
-        Text::from(Span::styled("写消息…", Style::default().fg(MUTED)))
+        Text::from(Span::styled("写消息…", Style::default().fg(muted())))
     } else {
         Text::from(
             editor_lines(&input_value, left[0].width.max(1))
@@ -996,13 +1163,13 @@ fn render_compose_fullscreen(frame: &mut Frame<'_>, area: Rect, app: &mut AppSta
     // Attachment list
     let list_block = Block::new()
         .borders(Borders::TOP)
-        .border_style(Style::default().fg(MUTED))
+        .border_style(Style::default().fg(muted()))
         .title(" 附件 ");
     let list_inner = list_block.inner(left[1]);
     frame.render_widget(list_block, left[1]);
     if attachments.is_empty() {
         frame.render_widget(
-            Paragraph::new("没有附件 · Ctrl-O 添加").style(Style::default().fg(MUTED)),
+            Paragraph::new("没有附件 · Ctrl-O 添加").style(Style::default().fg(muted())),
             list_inner,
         );
         app.set_fullscreen_attachment_regions(Vec::new());
@@ -1035,7 +1202,7 @@ fn render_compose_fullscreen(frame: &mut Frame<'_>, area: Rect, app: &mut AppSta
                 transcript::human_size(file.size)
             );
             let style = if index == selected {
-                Style::default().fg(Color::Black).bg(ACCENT).bold()
+                Style::default().fg(selected_text()).bg(accent()).bold()
             } else {
                 Style::default()
             };
@@ -1058,7 +1225,7 @@ fn render_compose_fullscreen(frame: &mut Frame<'_>, area: Rect, app: &mut AppSta
     let preview_block = Block::new()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(MUTED))
+        .border_style(Style::default().fg(muted()))
         .title(" 预览 ");
     let preview_inner = preview_block.inner(preview);
     frame.render_widget(preview_block, preview);
@@ -1092,7 +1259,7 @@ fn render_compose_fullscreen(frame: &mut Frame<'_>, area: Rect, app: &mut AppSta
         if input_value.is_empty() && attachments.is_empty() {
             lines.push(Line::from(Span::styled(
                 "消息预览",
-                Style::default().fg(MUTED),
+                Style::default().fg(muted()),
             )));
         } else {
             for line in wrap_cells(&input_value, usize::from(preview_inner.width.max(1))) {
@@ -1104,7 +1271,7 @@ fn render_compose_fullscreen(frame: &mut Frame<'_>, area: Rect, app: &mut AppSta
                         "📎 {}",
                         file.path.file_name().unwrap_or_default().to_string_lossy()
                     ),
-                    Style::default().fg(MUTED),
+                    Style::default().fg(muted()),
                 )));
             }
         }
@@ -1128,7 +1295,7 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
     let mut block = pane_block(title, active);
     if enabled && app.active_chat_id.is_some() {
         block = block.title_top(
-            Line::from(Span::styled(" ⤢ 全屏 ", Style::default().fg(MUTED)))
+            Line::from(Span::styled(" ⤢ 全屏 ", Style::default().fg(muted())))
                 .alignment(Alignment::Right),
         );
         app.set_compose_expand_region(Some((
@@ -1157,7 +1324,7 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
                         " {} ",
                         truncate_cells(&hint, usize::from(area.width.saturating_sub(4)))
                     ),
-                    Style::default().fg(MUTED),
+                    Style::default().fg(muted()),
                 ))
                 .alignment(Alignment::Right),
             );
@@ -1168,7 +1335,7 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
     if !enabled || app.active_chat_id.is_none() {
         app.set_compose_expand_region(None);
         frame.render_widget(
-            Paragraph::new("打开一个聊天后就可以写消息").style(Style::default().fg(MUTED)),
+            Paragraph::new("打开一个聊天后就可以写消息").style(Style::default().fg(muted())),
             inner,
         );
         return;
@@ -1210,7 +1377,7 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
     frame.render_widget(
         Paragraph::new(text)
             .style(if placeholder {
-                Style::default().fg(MUTED)
+                Style::default().fg(muted())
             } else {
                 Style::default()
             })
@@ -1231,13 +1398,14 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &mut AppState, enable
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let popup = centered(area, area.width.min(100), area.height.min(38));
     frame.render_widget(Clear, popup);
     let block = Block::new()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(ACCENT))
+        .border_style(Style::default().fg(accent()))
         .title(" 设置 ");
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
@@ -1248,7 +1416,7 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         .unwrap_or(app.keymap.notifications.enabled);
     let show_online = settings.show_online.unwrap_or(app.keymap.presence.online);
     let sidebar_width = settings.sidebar_width.unwrap_or(app.keymap.sidebar.width);
-    let items: [(Option<&'static str>, &'static str, String); 15] = [
+    let items: [(Option<&'static str>, &'static str, String); 20] = [
         (
             Some("更新"),
             "自动检查更新",
@@ -1268,6 +1436,24 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             }
             .to_owned(),
         ),
+        (
+            Some("外观与布局"),
+            "主题",
+            settings.theme.label().to_owned(),
+        ),
+        (None, "布局", settings.layout.label().to_owned()),
+        (None, "消息密度", settings.density.label().to_owned()),
+        (
+            None,
+            "消息头像",
+            if settings.message_avatars {
+                "开"
+            } else {
+                "关"
+            }
+            .to_owned(),
+        ),
+        (None, "状态栏", settings.statusline_mode.label().to_owned()),
         (
             Some("消息与下载"),
             "下载文件处理",
@@ -1320,19 +1506,20 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let section = |text: &'static str| {
         Line::from(Span::styled(
             format!("── {text} ──"),
-            Style::default().fg(ACCENT).bold(),
+            Style::default().fg(accent()).bold(),
         ))
     };
     let mut lines = vec![
         Line::from(Span::styled(
             format!("Termgram {} · 个人修复版", crate::VERSION),
-            Style::default().fg(MUTED),
+            Style::default().fg(muted()),
         )),
         Line::from(""),
     ];
     let mut hit_regions = Vec::with_capacity(items.len());
-    let mut option = 0_usize;
-    for (heading, label, value) in items {
+    let mut selected_line = 0_usize;
+    let mut option_lines = Vec::with_capacity(items.len());
+    for (option, (heading, label, value)) in items.into_iter().enumerate() {
         if let Some(heading) = heading {
             lines.push(section(heading));
         }
@@ -1344,7 +1531,7 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             .saturating_sub(UnicodeWidthStr::width(value.as_str()))
             .max(1);
         let style = if selected {
-            Style::default().fg(Color::Black).bg(ACCENT).bold()
+            Style::default().fg(selected_text()).bg(accent()).bold()
         } else {
             Style::default()
         };
@@ -1352,49 +1539,72 @@ fn render_settings(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             format!("{prefix}{label}{}{value}", " ".repeat(gap)),
             style,
         )));
-        hit_regions.push((
-            inner.x,
-            inner.right(),
-            inner
-                .y
-                .saturating_add(clamp_u16(lines.len().saturating_sub(1))),
-            option,
-        ));
-        option += 1;
+        let line = lines.len().saturating_sub(1);
+        option_lines.push((option, line));
+        if selected {
+            selected_line = line;
+        }
     }
     lines.extend([
         Line::from(""),
         Line::from(Span::styled(
             settings_description(app.settings_selection()),
-            Style::default().fg(MUTED),
+            Style::default().fg(muted()),
         )),
         Line::from(""),
         Line::from(Span::styled(
             "↑↓ 选择 · Enter 执行/切换 · Esc 关闭",
-            Style::default().fg(MUTED),
+            Style::default().fg(muted()),
         )),
     ]);
+    let height = usize::from(inner.height);
+    let scroll = selected_line
+        .saturating_sub(height.saturating_sub(3))
+        .min(lines.len().saturating_sub(height));
+    for (option, line) in option_lines {
+        if line < scroll || line >= scroll.saturating_add(height) {
+            continue;
+        }
+        hit_regions.push((
+            inner.x,
+            inner.right(),
+            inner
+                .y
+                .saturating_add(clamp_u16(line.saturating_sub(scroll))),
+            option,
+        ));
+    }
     app.set_settings_hit_regions(hit_regions);
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    frame.render_widget(
+        Paragraph::new(lines)
+            .wrap(Wrap { trim: false })
+            .scroll((clamp_u16(scroll), 0)),
+        inner,
+    );
 }
 
 fn settings_description(index: usize) -> &'static str {
     match index {
         0 => "启动时检查 GitHub 上的新版本；本分支建议关闭。",
         1 => "稳定版或预发布版更新通道。",
-        2 => "下载完成后打开所在文件夹，还是只保留在缓存。",
-        3 => "在消息详情里显示 Telegram 消息编号。",
-        4 => "图片和贴纸在终端内直接显示，或只显示占位。",
-        5 => "新消息是否弹 macOS 桌面通知。",
-        6 => "运行期间向联系人显示在线状态。",
-        7 => "聊天列表宽度，24–60 列；Enter 循环调整。",
-        8 => "打开账号列表，切换或添加账号。",
-        9 => "设置 SOCKS5 或 HTTP 代理。",
-        10 => "查看连接、数据中心、延迟和同步状态。",
-        11 => "查看全部快捷键与命令说明。",
-        12 => "删除所有已下载的图片、视频和文件缓存。",
-        13 => "只删除当前聊天已下载的附件。",
-        14 => "在访达中打开配置和缓存所在目录。",
+        2 => "Telegram 蓝、暗色、浅色或单色，整套界面使用同一组颜色 token。",
+        3 => "自动、三栏、双栏或单栏；三栏会在右侧显示会话概览。",
+        4 => "紧凑、标准或宽松，调整消息之间的垂直留白。",
+        5 => "在每组新消息前显示彩色首字头像；关闭时使用原来的名字样式。",
+        6 => "完整、简洁或隐藏底部状态栏。",
+        7 => "下载完成后打开所在文件夹，还是只保留在缓存。",
+        8 => "在消息详情里显示 Telegram 消息编号。",
+        9 => "图片和贴纸在终端内直接显示，或只显示占位。",
+        10 => "新消息是否弹 macOS 桌面通知。",
+        11 => "运行期间向联系人显示在线状态。",
+        12 => "聊天列表宽度，24–60 列；Enter 循环调整。",
+        13 => "打开账号列表，切换或添加账号。",
+        14 => "设置 SOCKS5 或 HTTP 代理。",
+        15 => "查看连接、数据中心、延迟和同步状态。",
+        16 => "查看全部快捷键与命令说明。",
+        17 => "删除所有已下载的图片、视频和文件缓存。",
+        18 => "只删除当前聊天已下载的附件。",
+        19 => "在访达中打开配置和缓存所在目录。",
         _ => "",
     }
 }
@@ -1406,7 +1616,7 @@ fn render_accounts(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let block = Block::new()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(ACCENT))
+        .border_style(Style::default().fg(accent()))
         .title(" Telegram 账号 ");
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
@@ -1414,7 +1624,7 @@ fn render_accounts(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let mut lines = vec![
         Line::from(Span::styled(
             "同一时间只连接当前选中的账号。",
-            Style::default().fg(MUTED),
+            Style::default().fg(muted()),
         )),
         Line::from(""),
     ];
@@ -1458,7 +1668,7 @@ fn render_accounts(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         Line::from(""),
         Line::from(Span::styled(
             overlay_controls(app, "切换"),
-            Style::default().fg(MUTED),
+            Style::default().fg(muted()),
         )),
     ]);
     app.set_account_hit_regions(hit_regions);
@@ -1468,7 +1678,7 @@ fn render_accounts(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
 fn account_row(label: &str, selected: bool) -> Line<'static> {
     let prefix = if selected { "› " } else { "  " };
     let style = if selected {
-        Style::default().fg(Color::Black).bg(ACCENT).bold()
+        Style::default().fg(selected_text()).bg(accent()).bold()
     } else {
         Style::default()
     };
@@ -1482,7 +1692,7 @@ fn render_fatal(frame: &mut Frame<'_>, area: Rect, app: &AppState, message: &str
         vec![
             Line::from(Span::styled(
                 "Termgram 已停止",
-                Style::default().fg(DANGER).bold(),
+                Style::default().fg(danger()).bold(),
             )),
             Line::from(""),
             Line::from(message),
@@ -1493,7 +1703,7 @@ fn render_fatal(frame: &mut Frame<'_>, area: Rect, app: &AppState, message: &str
                     app.active_account(),
                     account_controls(app, Context::Global)
                 ),
-                Style::default().fg(MUTED),
+                Style::default().fg(muted()),
             )),
         ],
     );
@@ -1530,7 +1740,7 @@ fn render_proxy_dialog(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let block = Block::new()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(ACCENT))
+        .border_style(Style::default().fg(accent()))
         .title(" Termgram · 代理 ");
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
@@ -1544,17 +1754,17 @@ fn render_proxy_dialog(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     frame.render_widget(
         Paragraph::new(vec![
             Line::from(Span::styled("代理", Style::default().bold())),
-            Line::from(Span::styled(detail, Style::default().fg(MUTED))),
+            Line::from(Span::styled(detail, Style::default().fg(muted()))),
         ])
         .wrap(Wrap { trim: true }),
         chunks[0],
     );
     render_input(frame, chunks[1], input, false, "Enter 保存", true);
     match &app.status_message {
-        Some(message) => render_notice(frame, chunks[2], message, DANGER),
+        Some(message) => render_notice(frame, chunks[2], message, danger()),
         None => frame.render_widget(Paragraph::new(""), chunks[2]),
     }
-    render_notice(frame, chunks[3], &footer, MUTED);
+    render_notice(frame, chunks[3], &footer, muted());
 }
 
 fn proxy_dialog_detail() -> String {
@@ -1631,7 +1841,7 @@ fn render_input(
     let block = Block::new()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(if enabled { ACCENT } else { MUTED }))
+        .border_style(Style::default().fg(if enabled { accent() } else { muted() }))
         .title(format!(" {title} "));
     let inner = block.inner(area);
     frame.render_widget(Paragraph::new(value).block(block), area);
@@ -1655,7 +1865,8 @@ fn pane_block<'a>(title: String, focused: bool) -> Block<'a> {
     Block::new()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(if focused { ACCENT } else { MUTED }))
+        .style(Style::default().bg(panel()).fg(text()))
+        .border_style(Style::default().fg(if focused { accent() } else { border() }))
         .title(title)
 }
 
@@ -2094,8 +2305,12 @@ mod tests {
                 .iter()
                 .position(|line| line.contains("First body"))
                 .unwrap();
-            assert!(rows[first + 1].contains("Second author"));
-            let y = u16::try_from(first + 1).unwrap();
+            let second = rows
+                .iter()
+                .position(|line| line.contains("Second author"))
+                .expect("second author row");
+            assert!(second > first);
+            let y = u16::try_from(second).unwrap();
             assert_ne!(buffer[(3, y)].bg, Color::Reset);
             assert_eq!(buffer[(3, y)].bg, buffer[(38, y)].bg);
         }
@@ -2143,7 +2358,7 @@ mod tests {
             assert!(!row(1).contains("Readable body"));
             assert!(row(2).contains("│ ↩ Bob"));
             assert!(row(3).contains("Readable body"));
-            assert_eq!(buffer[(3, 3)].fg, Color::Reset);
+            assert_eq!(buffer[(3, 3)].fg, crate::theme::text());
             assert_eq!(buffer[(1, 3)].symbol(), "▎");
             assert!(!row(3).contains("photo"));
             assert_eq!(app.media_slots.len(), 1);
@@ -3123,6 +3338,85 @@ mod tests {
     }
 
     #[test]
+    fn three_column_layout_renders_a_live_conversation_overview() {
+        let mut app = populated_app_with_settings(Settings {
+            layout: crate::theme::LayoutMode::Three,
+            ..Settings::default()
+        });
+        app.focus = Focus::Conversation;
+        let text = render_text_mut(&mut app, 130, 30);
+        assert!(text.contains("会话概览"));
+        assert!(text.contains("类型"));
+        assert!(text.contains("当前消息"));
+        assert!(text.contains("hello from the terminal"));
+    }
+
+    #[test]
+    fn theme_preference_repaints_the_background_and_foreground() {
+        let palette = crate::theme::Palette::for_kind(crate::theme::ThemeKind::Light);
+        let mut app = populated_app_with_settings(Settings {
+            theme: crate::theme::ThemeKind::Light,
+            ..Settings::default()
+        });
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal.draw(|frame| render(frame, &mut app)).unwrap();
+        assert!(
+            terminal
+                .backend()
+                .buffer()
+                .content()
+                .iter()
+                .any(|cell| cell.bg == palette.background)
+        );
+        assert!(
+            terminal
+                .backend()
+                .buffer()
+                .content()
+                .iter()
+                .any(|cell| cell.fg == palette.text)
+        );
+    }
+
+    #[test]
+    fn date_separator_appears_only_when_the_local_day_changes() {
+        let mut app = populated_app();
+        let mut older = app.active_messages()[0].clone();
+        older.id = 12;
+        older.sender = "Bob".to_owned();
+        older.text = "yesterday message".to_owned();
+        older.timestamp = (chrono::Local::now() - chrono::Duration::days(1)).with_timezone(&Utc);
+        app.messages.get_mut(&7).unwrap().push(older);
+        let text = render_text_mut(&mut app, 80, 24);
+        assert!(text.contains("昨天"));
+        assert!(text.contains("yesterday message"));
+    }
+
+    #[test]
+    fn message_avatars_are_opt_in_and_mark_the_first_group_row() {
+        let mut off = populated_app();
+        off.sidebar_hidden = true;
+        off.focus = Focus::Conversation;
+        off.narrow_conversation = true;
+        let mut terminal = Terminal::new(TestBackend::new(40, 16)).unwrap();
+        terminal.draw(|frame| render(frame, &mut off)).unwrap();
+        assert_ne!(terminal.backend().buffer()[(1, 1)].symbol(), "A");
+
+        let mut on = populated_app_with_settings(Settings {
+            message_avatars: true,
+            ..Settings::default()
+        });
+        on.sidebar_hidden = true;
+        on.focus = Focus::Conversation;
+        on.narrow_conversation = true;
+        let mut terminal = Terminal::new(TestBackend::new(40, 16)).unwrap();
+        terminal.draw(|frame| render(frame, &mut on)).unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(1, 1)].symbol(), "A");
+        assert_ne!(buffer[(1, 1)].bg, crate::theme::palette().panel);
+    }
+
+    #[test]
     fn non_conversation_and_too_small_frames_clear_pointer_targets() {
         let mut app = populated_app();
         let mut photo = app.messages.get(&7).unwrap()[0].clone();
@@ -3239,7 +3533,7 @@ mod tests {
         assert!(after.contains(&format!("message-{anchor:02}")));
         assert!(!after.contains("new-three"));
         assert!(after.contains("1 条新消息"));
-        assert_eq!(app.message_scroll, 8); // Three body lines, no repeated header or separator.
+        assert_eq!(app.message_scroll, 9); // Three body lines plus standard spacing.
         assert_eq!(app.new_messages_to_anchor, 0);
 
         let anchored_scroll = app.message_scroll;

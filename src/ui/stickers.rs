@@ -1,7 +1,7 @@
 //! Sticker panel: sidebar sections plus a thumbnail grid in a centered overlay.
 use super::{
-    ACCENT, MUTED, WARNING, centered, clamp_u16, pane_block, spinner, truncate_cells,
-    vertically_centered, wrap_cells,
+    accent, centered, clamp_u16, muted, pane_block, spinner, truncate_cells, vertically_centered,
+    warning, wrap_cells,
 };
 use crate::{
     app::{
@@ -80,7 +80,9 @@ fn render_sections(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             Line::styled(
                 truncate_cells(&format!(" {title}"), usize::from(area.width)),
                 if index == current {
-                    Style::default().fg(ACCENT).add_modifier(Modifier::REVERSED)
+                    Style::default()
+                        .fg(accent())
+                        .add_modifier(Modifier::REVERSED)
                 } else {
                     Style::default()
                 },
@@ -160,7 +162,7 @@ fn render_grid(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                     .map(|line| {
                         Line::styled(
                             line,
-                            Style::default().fg(if failed { WARNING } else { MUTED }),
+                            Style::default().fg(if failed { warning() } else { muted() }),
                         )
                     })
                     .collect::<Vec<_>>(),
@@ -201,7 +203,7 @@ fn render_grid(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             } else {
                 BorderType::Rounded
             })
-            .border_style(Style::default().fg(if current { ACCENT } else { MUTED }));
+            .border_style(Style::default().fg(if current { accent() } else { muted() }));
         let image = block.inner(cell);
         frame.render_widget(block, cell);
         if let Some(Thumb::Ready(path)) = app.stickers.thumb(sticker.id) {
@@ -220,7 +222,7 @@ fn render_grid(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             frame.render_widget(
                 Paragraph::new(emoji)
                     .alignment(Alignment::Center)
-                    .style(Style::default().fg(MUTED)),
+                    .style(Style::default().fg(muted())),
                 vertically_centered(image, 1),
             );
             app.stickers.queue_thumb(sticker);
@@ -257,12 +259,12 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     };
     frame.render_widget(
         Paragraph::new(truncate_cells(&controls, usize::from(footer[0].width)))
-            .style(Style::default().fg(if failed { WARNING } else { MUTED })),
+            .style(Style::default().fg(if failed { warning() } else { muted() })),
         footer[0],
     );
     frame.render_widget(
         Paragraph::new(close)
-            .style(Style::default().fg(MUTED))
+            .style(Style::default().fg(muted()))
             .alignment(Alignment::Right),
         footer[1],
     );

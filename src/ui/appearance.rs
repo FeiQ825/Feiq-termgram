@@ -1,6 +1,6 @@
 use super::{
-    AppState, Clear, Constraint, DANGER, Frame, Layout, Line, List, ListItem, ListState, MUTED,
-    Modifier, Paragraph, Rect, Span, Style, Wrap, centered, pane_block,
+    AppState, Clear, Constraint, Frame, Layout, Line, List, ListItem, ListState, Modifier,
+    Paragraph, Rect, Span, Style, Wrap, centered, danger, muted, pane_block,
 };
 use crate::{appearance::TerminalColor, keymap::Context};
 
@@ -44,9 +44,9 @@ pub(super) fn render_colors(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         Paragraph::new(hint)
             .wrap(Wrap { trim: true })
             .style(Style::default().fg(if app.status_message.is_some() {
-                DANGER
+                danger()
             } else {
-                MUTED
+                muted()
             })),
         rows[1],
     );

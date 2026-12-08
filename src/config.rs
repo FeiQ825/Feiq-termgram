@@ -104,6 +104,16 @@ pub struct Settings {
     pub show_online: Option<bool>,
     /// Chat-list width in terminal columns. None follows config.lua.
     pub sidebar_width: Option<u16>,
+    /// Color tokens shared by all screens.
+    pub theme: crate::theme::ThemeKind,
+    /// Sidebar/conversation/overview column arrangement.
+    pub layout: crate::theme::LayoutMode,
+    /// Vertical message spacing.
+    pub density: crate::theme::Density,
+    /// Status-line detail level.
+    pub statusline_mode: crate::theme::StatuslineMode,
+    /// Show a small colored initial before a new sender group.
+    pub message_avatars: bool,
     /// One-based local session slot currently selected for Telegram.
     pub active_account: u8,
     /// Number of local session slots created by the user.
@@ -126,6 +136,11 @@ impl std::fmt::Debug for Settings {
             .field("notifications_enabled", &self.notifications_enabled)
             .field("show_online", &self.show_online)
             .field("sidebar_width", &self.sidebar_width)
+            .field("theme", &self.theme)
+            .field("layout", &self.layout)
+            .field("density", &self.density)
+            .field("statusline_mode", &self.statusline_mode)
+            .field("message_avatars", &self.message_avatars)
             .field("active_account", &self.active_account)
             .field("account_count", &self.account_count)
             .field("proxy", &redact_proxy(&self.proxy))
@@ -160,6 +175,11 @@ impl Default for Settings {
             notifications_enabled: None,
             show_online: None,
             sidebar_width: None,
+            theme: crate::theme::ThemeKind::TelegramBlue,
+            layout: crate::theme::LayoutMode::Auto,
+            density: crate::theme::Density::Comfortable,
+            statusline_mode: crate::theme::StatuslineMode::Full,
+            message_avatars: false,
             active_account: 1,
             account_count: 1,
             proxy: String::new(),
@@ -243,7 +263,7 @@ impl Settings {
 
     fn serialize(self) -> String {
         format!(
-            "version={SETTINGS_FORMAT_VERSION}\nautomatic_update_checks={}\nrelease_channel={}\ndownload_behavior={}\nshow_message_ids={}\ninline_images={}\nnotifications_enabled={}\nshow_online={}\nsidebar_width={}\nactive_account={}\naccount_count={}\nproxy={}\n",
+            "version={SETTINGS_FORMAT_VERSION}\nautomatic_update_checks={}\nrelease_channel={}\ndownload_behavior={}\nshow_message_ids={}\ninline_images={}\nnotifications_enabled={}\nshow_online={}\nsidebar_width={}\ntheme={}\nlayout={}\ndensity={}\nstatusline_mode={}\nmessage_avatars={}\nactive_account={}\naccount_count={}\nproxy={}\n",
             self.automatic_update_checks,
             self.release_channel.persisted(),
             self.download_behavior.persisted(),
@@ -255,6 +275,11 @@ impl Settings {
                 .map_or_else(String::new, |value| value.to_string()),
             self.sidebar_width
                 .map_or_else(String::new, |value| value.to_string()),
+            self.theme.persisted(),
+            self.layout.persisted(),
+            self.density.persisted(),
+            self.statusline_mode.persisted(),
+            self.message_avatars,
             self.active_account,
             self.account_count,
             self.proxy,
@@ -531,6 +556,29 @@ fn parse_settings(text: &str) -> Result<Settings> {
                         bail!("sidebar_width must be between 24 and 60");
                     }
                     Some(width)
+                };
+            }
+            "theme" => {
+                settings.theme = crate::theme::ThemeKind::parse(value.trim())
+                    .context("theme has an unsupported value")?;
+            }
+            "layout" => {
+                settings.layout = crate::theme::LayoutMode::parse(value.trim())
+                    .context("layout has an unsupported value")?;
+            }
+            "density" => {
+                settings.density = crate::theme::Density::parse(value.trim())
+                    .context("density has an unsupported value")?;
+            }
+            "statusline_mode" => {
+                settings.statusline_mode = crate::theme::StatuslineMode::parse(value.trim())
+                    .context("statusline_mode has an unsupported value")?;
+            }
+            "message_avatars" => {
+                settings.message_avatars = match value.trim() {
+                    "true" => true,
+                    "false" => false,
+                    _ => bail!("message_avatars must be true or false"),
                 };
             }
             "active_account" => {
@@ -948,6 +996,11 @@ mod tests {
             notifications_enabled: Some(false),
             show_online: Some(false),
             sidebar_width: Some(40),
+            theme: crate::theme::ThemeKind::Dark,
+            layout: crate::theme::LayoutMode::Three,
+            density: crate::theme::Density::Relaxed,
+            statusline_mode: crate::theme::StatuslineMode::Compact,
+            message_avatars: true,
             active_account: 2,
             account_count: 3,
             proxy: "socks5://127.0.0.1:9050".to_owned(),
@@ -964,6 +1017,27 @@ mod tests {
 
         std::fs::remove_file(&path).expect("remove settings");
         std::fs::remove_dir(directory).expect("remove settings directory");
+    }
+
+    #[test]
+    fn settings_parse_appearance_preferences_and_reject_unknown_modes() {
+        let parsed = super::parse_settings(
+            "version=1\ntheme=light\nlayout=three\ndensity=relaxed\nstatusline_mode=compact\nmessage_avatars=true\n",
+        )
+        .expect("appearance settings");
+        assert_eq!(parsed.theme, crate::theme::ThemeKind::Light);
+        assert_eq!(parsed.layout, crate::theme::LayoutMode::Three);
+        assert_eq!(parsed.density, crate::theme::Density::Relaxed);
+        assert_eq!(
+            parsed.statusline_mode,
+            crate::theme::StatuslineMode::Compact
+        );
+        assert!(parsed.message_avatars);
+        assert!(super::parse_settings("theme=neon\n").is_err());
+        assert!(super::parse_settings("layout=grid\n").is_err());
+        assert!(super::parse_settings("density=tiny\n").is_err());
+        assert!(super::parse_settings("statusline_mode=some\n").is_err());
+        assert!(super::parse_settings("message_avatars=yes\n").is_err());
     }
 
     #[test]

@@ -1,5 +1,5 @@
 //! Full-screen read-only text file viewer.
-use super::{ACCENT, MUTED, clamp_u16, truncate_cells};
+use super::{accent, clamp_u16, muted, truncate_cells};
 use crate::app::AppState;
 use ratatui::{
     Frame,
@@ -17,7 +17,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let block = Block::new()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(ACCENT))
+        .border_style(Style::default().fg(accent()))
         .title(format!(" {} ", view.title));
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -38,7 +38,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     );
     frame.render_widget(
         Paragraph::new(truncate_cells(&footer, usize::from(rows[1].width.max(1))))
-            .style(Style::default().fg(MUTED)),
+            .style(Style::default().fg(muted())),
         rows[1],
     );
     let _ = clamp_u16;

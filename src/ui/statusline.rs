@@ -1,7 +1,9 @@
 //! Small, ordered status segments inspired by Yazi's status.lua and Codex's
 //! finite status-line items. Ratatui owns cell layout; no upstream code is copied.
 
-use super::{ACCENT, DANGER, MUTED, SUCCESS, WARNING, clamp_u16, truncate_cells};
+use super::{
+    accent, clamp_u16, danger, muted, selected_text, success, text, truncate_cells, warning,
+};
 use crate::{
     app::{AppState, AttachmentState, Focus, MessageAction, Mode, StatusAction},
     event::ConnectionStatus,
@@ -26,11 +28,24 @@ struct Segment {
     action: Option<StatusAction>,
 }
 
+fn compact_item(item: Item) -> bool {
+    matches!(
+        item,
+        Item::Mode
+            | Item::Account
+            | Item::Message
+            | Item::Notifications
+            | Item::Unread
+            | Item::Connection
+    )
+}
+
 pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
-    if area.is_empty() || !app.keymap.statusline.enabled {
+    if area.is_empty() || !app.statusline_visible() {
         app.set_status_hit_regions(Vec::new());
         return;
     }
+    let compact = app.statusline_compact();
     let mut segments = app
         .keymap
         .statusline
@@ -38,6 +53,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         .iter()
         .map(|item| (*item, false))
         .chain(app.keymap.statusline.right.iter().map(|item| (*item, true)))
+        .filter(|(item, _)| !compact || compact_item(*item))
         .filter_map(|(item, right)| {
             segment(
                 item,
@@ -128,18 +144,18 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
                 _ => " 查看 ",
             }
             .to_owned(),
-            ACCENT,
+            accent(),
             100,
             Some(StatusAction::ToggleMode),
         ),
-        Item::App => ("Termgram".to_owned(), ACCENT, 10, None),
+        Item::App => ("Termgram".to_owned(), accent(), 10, None),
         Item::Account => (
             format!(
                 "{} · {}",
                 app.active_account(),
                 app.user_name.as_deref().unwrap_or("Telegram")
             ),
-            Color::Reset,
+            text(),
             60,
             Some(StatusAction::Accounts),
         ),
@@ -147,8 +163,8 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
             let (text, color, priority) = connection(app);
             (text, color, priority, Some(StatusAction::Status))
         }
-        Item::Unread => (unread(app), WARNING, 45, Some(StatusAction::Unread)),
-        Item::Activity => (app.focused_activity_label()?, ACCENT, 85, None),
+        Item::Unread => (unread(app), warning(), 45, Some(StatusAction::Unread)),
+        Item::Activity => (app.focused_activity_label()?, accent(), 85, None),
         Item::Latency => (
             app.metrics
                 .latency
@@ -157,7 +173,7 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
                     || "延迟 —".to_owned(),
                     |sample| format!("{} ms", sample.elapsed.as_millis()),
                 ),
-            MUTED,
+            muted(),
             30,
             Some(StatusAction::Status),
         ),
@@ -166,7 +182,7 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
                 .dc_id
                 .filter(|_| app.connection == ConnectionStatus::Online)
                 .map_or_else(|| "DC —".to_owned(), |dc| format!("DC {dc}")),
-            MUTED,
+            muted(),
             20,
             Some(StatusAction::Status),
         ),
@@ -180,14 +196,14 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
             } else {
                 format!("↑{} 行", app.message_scroll)
             };
-            (text, MUTED, 40, Some(StatusAction::Latest))
+            (text, muted(), 40, Some(StatusAction::Latest))
         }
         Item::Message => {
             let (text, color, priority) = message_metadata(app)?;
             (text, color, priority, None)
         }
-        Item::Notifications => (app.focused_mute_label()?, MUTED, 35, None),
-        Item::Context => (context(app, narrow), MUTED, 90, None),
+        Item::Notifications => (app.focused_mute_label()?, muted(), 35, None),
+        Item::Context => (context(app, narrow), muted(), 90, None),
     };
     if text.is_empty() {
         return None;
@@ -195,11 +211,11 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
     let style = if item == Item::Mode {
         Style::default()
             .bg(if app.mode == Mode::Compose {
-                Color::Green
+                success()
             } else {
-                Color::Blue
+                accent()
             })
-            .fg(Color::Black)
+            .fg(selected_text())
             .bold()
     } else {
         Style::default().fg(color)
@@ -215,13 +231,13 @@ fn segment(item: Item, right: bool, app: &AppState, narrow: bool) -> Option<Segm
 
 fn connection(app: &AppState) -> (String, Color, u8) {
     let (label, color) = match app.connection {
-        ConnectionStatus::Connecting => ("连接中".to_owned(), WARNING),
+        ConnectionStatus::Connecting => ("连接中".to_owned(), warning()),
         ConnectionStatus::Online => match sync_label(app) {
-            Some(label) => (label, WARNING),
-            None => ("在线".to_owned(), SUCCESS),
+            Some(label) => (label, warning()),
+            None => ("在线".to_owned(), success()),
         },
-        ConnectionStatus::Reconnecting => ("重连中".to_owned(), WARNING),
-        ConnectionStatus::Offline => ("离线".to_owned(), DANGER),
+        ConnectionStatus::Reconnecting => ("重连中".to_owned(), warning()),
+        ConnectionStatus::Offline => ("离线".to_owned(), danger()),
     };
     (label, color, 80)
 }
@@ -546,13 +562,13 @@ fn message_metadata(app: &AppState) -> Option<(String, Color, u8)> {
     if let Some(poll) = &message.poll {
         parts.push(super::polls::status(poll));
     }
-    let mut color = MUTED;
+    let mut color = muted();
     if message.outgoing {
         let (state, tone) = match message.delivery {
-            Delivery::Pending => ("发送中", WARNING),
-            Delivery::Sent => ("已发送", MUTED),
-            Delivery::Read => ("已读", SUCCESS),
-            Delivery::Failed => ("失败", DANGER),
+            Delivery::Pending => ("发送中", warning()),
+            Delivery::Sent => ("已发送", muted()),
+            Delivery::Read => ("已读", success()),
+            Delivery::Failed => ("失败", danger()),
         };
         color = tone;
         parts.push(state.to_owned());
@@ -563,7 +579,7 @@ fn message_metadata(app: &AppState) -> Option<(String, Color, u8)> {
         .is_some_and(|mention| mention.unread)
     {
         parts.push("@ 未读提及".to_owned());
-        color = ACCENT;
+        color = accent();
     }
     if let Some(edited) = message.edited_at {
         parts.push(format!(

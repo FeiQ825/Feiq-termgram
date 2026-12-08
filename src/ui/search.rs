@@ -1,7 +1,7 @@
 use super::{
-    AppState, Clear, Constraint, DANGER, Frame, Layout, List, ListItem, ListState, Local, MUTED,
-    Modifier, Paragraph, Position, Rect, Style, Wrap, centered, clamp_u16, pane_block, spinner,
-    truncate_cells, wrapped_height,
+    AppState, Clear, Constraint, Frame, Layout, List, ListItem, ListState, Local, Modifier,
+    Paragraph, Position, Rect, Style, Wrap, centered, clamp_u16, danger, muted, pane_block,
+    spinner, truncate_cells, wrapped_height,
 };
 use crate::app::search::{Results, Source};
 use crate::keymap::Context;
@@ -61,9 +61,9 @@ pub(super) fn render_search(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         Paragraph::new(coverage)
             .wrap(Wrap { trim: true })
             .style(Style::default().fg(if app.search.error.is_some() {
-                DANGER
+                danger()
             } else {
-                MUTED
+                muted()
             })),
         rows[1],
     );
@@ -111,7 +111,7 @@ fn render_hints(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
                 hint("search_previous"),
                 hint("search_more"),
             ))
-            .style(Style::default().fg(MUTED)),
+            .style(Style::default().fg(muted())),
             area,
         );
         return;
@@ -135,7 +135,7 @@ fn render_hints(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
             hint("search_previous"),
             hint("search_more")
         ))
-        .style(Style::default().fg(MUTED)),
+        .style(Style::default().fg(muted())),
         area,
     );
 }

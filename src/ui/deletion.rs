@@ -1,6 +1,6 @@
 use super::{
-    AppState, Clear, Constraint, DANGER, Frame, Layout, List, ListItem, ListState, MUTED,
-    Paragraph, Rect, Style, Wrap, centered, pane_block,
+    AppState, Clear, Constraint, Frame, Layout, List, ListItem, ListState, Paragraph, Rect, Style,
+    Wrap, centered, danger, muted, pane_block,
 };
 use ratatui::text::{Line, Span};
 
@@ -42,7 +42,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     frame.render_widget(
         Paragraph::new(preview)
             .wrap(Wrap { trim: false })
-            .style(Style::default().fg(MUTED)),
+            .style(Style::default().fg(muted())),
         rows[0],
     );
     let mut options = vec![ListItem::new("取消")];
@@ -50,7 +50,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         options.extend(
             plan.scopes
                 .iter()
-                .map(|scope| ListItem::new(scope.label()).style(Style::default().fg(DANGER))),
+                .map(|scope| ListItem::new(scope.label()).style(Style::default().fg(danger()))),
         );
     }
     let mut selection = ListState::default().with_selected(Some(prompt.selected));
@@ -72,7 +72,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     frame.render_widget(
         Paragraph::new(vec![Line::from(Span::styled(
             notice,
-            Style::default().fg(MUTED),
+            Style::default().fg(muted()),
         ))])
         .wrap(Wrap { trim: true }),
         rows[2],

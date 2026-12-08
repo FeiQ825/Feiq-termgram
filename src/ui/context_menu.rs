@@ -1,10 +1,10 @@
 //! Compact right-click action menu.
-use super::{ACCENT, MUTED, clamp_u16, truncate_cells};
+use super::{accent, clamp_u16, muted, selected_text, truncate_cells};
 use crate::app::AppState;
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Color, Style},
+    style::Style,
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, Paragraph},
 };
@@ -35,7 +35,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let block = Block::new()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(ACCENT))
+        .border_style(Style::default().fg(accent()))
         .title(format!(" {} ", menu.title));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
@@ -51,9 +51,9 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
             Line::from(Span::styled(
                 format!("{prefix}{label}"),
                 if selected {
-                    Style::default().fg(Color::Black).bg(ACCENT).bold()
+                    Style::default().fg(selected_text()).bg(accent()).bold()
                 } else {
-                    Style::default().fg(MUTED)
+                    Style::default().fg(muted())
                 },
             ))
         })

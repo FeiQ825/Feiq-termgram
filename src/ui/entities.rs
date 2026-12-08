@@ -1,13 +1,13 @@
 //! Adapt Telegram entities to Ratatui spans, then use the same source-range
 //! wrapper as plain transcript text. No Markdown parser or second text engine.
-use super::{ACCENT, MUTED, wrapping};
+use super::{accent, muted, warning, wrapping};
 use crate::{
     app::{AppState, MessageAction},
     entities::{Entity, Kind},
     model::{Message, MessageLink},
 };
 use ratatui::{
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
 };
 use std::ops::Range;
@@ -95,7 +95,7 @@ pub(super) fn render_text(
                         "┌ {}",
                         super::truncate_cells(language, width.saturating_sub(2))
                     ),
-                    Style::default().fg(MUTED),
+                    Style::default().fg(muted()),
                 ),
                 action: None,
             });
@@ -126,7 +126,7 @@ pub(super) fn render_text(
                 link.map(MessageAction::Link)
             };
             let base = if code {
-                Style::default().fg(Color::Yellow)
+                Style::default().fg(warning())
             } else {
                 Style::default()
             };
@@ -134,7 +134,7 @@ pub(super) fn render_text(
             if !indent.is_empty() {
                 spans.push(Span::styled(
                     indent,
-                    Style::default().fg(if code { MUTED } else { ACCENT }),
+                    Style::default().fg(if code { muted() } else { accent() }),
                 ));
             }
             spans.extend(styled(text, span_range, &entities, base, revealed));
@@ -145,7 +145,7 @@ pub(super) fn render_text(
         }
         if folded {
             result.push(Row {
-                line: Line::styled(format!("{indent}…"), Style::default().fg(ACCENT)),
+                line: Line::styled(format!("{indent}…"), Style::default().fg(accent())),
                 action: Some(MessageAction::ExpandQuote),
             });
         }
@@ -181,9 +181,9 @@ fn styled(
                 Kind::Italic => style.italic(),
                 Kind::Underline => style.underlined(),
                 Kind::Strike => style.add_modifier(Modifier::CROSSED_OUT),
-                Kind::Code | Kind::Pre { .. } => style.fg(Color::Yellow),
-                Kind::Link => style.fg(ACCENT).underlined(),
-                Kind::Mention | Kind::Tag => style.fg(ACCENT),
+                Kind::Code | Kind::Pre { .. } => style.fg(warning()),
+                Kind::Link => style.fg(accent()).underlined(),
+                Kind::Mention | Kind::Tag => style.fg(accent()),
                 Kind::Quote { .. } => style,
                 Kind::Spoiler => {
                     hidden = !revealed;
@@ -192,7 +192,7 @@ fn styled(
             };
         }
         let content = if hidden {
-            style = Style::default().fg(MUTED);
+            style = Style::default().fg(muted());
             "▨".repeat(grapheme.width())
         } else {
             grapheme.to_owned()

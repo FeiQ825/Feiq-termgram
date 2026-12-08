@@ -1,5 +1,5 @@
 //! Expanded image view using the existing asynchronous media renderer.
-use super::{ACCENT, MUTED, WARNING, clamp_u16};
+use super::{accent, clamp_u16, muted, warning};
 use crate::{app::AppState, keymap::Context, media::MediaSlot};
 use ratatui::{
     Frame,
@@ -28,7 +28,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     let block = Block::new()
         .title(format!(" {title} "))
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(ACCENT));
+        .border_style(Style::default().fg(accent()));
     let inner = block.inner(rows[0]);
     frame.render_widget(block, rows[0]);
     let status =
@@ -50,7 +50,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         };
     if !status.is_empty() {
         frame.render_widget(
-            Paragraph::new(status).style(Style::default().fg(MUTED)),
+            Paragraph::new(status).style(Style::default().fg(muted())),
             inner,
         );
     }
@@ -67,14 +67,14 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         .unwrap_or_else(|| format!(" {} 回复 · {} 显示文件", hint("reply"), hint("reveal")));
     frame.render_widget(
         Paragraph::new(controls).style(Style::default().fg(if app.status_message.is_some() {
-            WARNING
+            warning()
         } else {
-            MUTED
+            muted()
         })),
         footer[0],
     );
     frame.render_widget(
-        Paragraph::new(close).style(Style::default().fg(MUTED)),
+        Paragraph::new(close).style(Style::default().fg(muted())),
         footer[1],
     );
 }

@@ -1,4 +1,4 @@
-use super::{ACCENT, MUTED, centered, pane_block, truncate_cells, wrap_cells};
+use super::{accent, centered, muted, pane_block, truncate_cells, wrap_cells};
 use crate::{
     app::{AppState, MessageAction},
     model::Message,
@@ -30,9 +30,9 @@ pub(super) fn transcript(message: &Message, width: usize) -> Vec<super::entities
         let span = Span::styled(
             label,
             if mine {
-                Style::default().fg(ACCENT).bold()
+                Style::default().fg(accent()).bold()
             } else {
-                Style::default().fg(MUTED)
+                Style::default().fg(muted())
             },
         );
         if line.width() + span.width() > width && !line.spans.is_empty() {
@@ -92,7 +92,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
         Paragraph::new(
             wrap_cells(&notice, width)
                 .into_iter()
-                .map(|line| Line::styled(line, Style::default().fg(MUTED)))
+                .map(|line| Line::styled(line, Style::default().fg(muted())))
                 .collect::<Vec<_>>(),
         ),
         Rect {
@@ -141,7 +141,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                 index,
             ));
             let style = if mine {
-                Style::default().fg(ACCENT).bold()
+                Style::default().fg(accent()).bold()
             } else {
                 Style::default()
             };

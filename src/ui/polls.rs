@@ -1,4 +1,4 @@
-use super::{ACCENT, MUTED, centered, entities, pane_block};
+use super::{accent, centered, entities, muted, pane_block, success, warning};
 use crate::{
     app::{AppState, MessageAction},
     model::Message,
@@ -7,7 +7,7 @@ use crate::{
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Clear, Paragraph},
 };
@@ -59,11 +59,11 @@ pub(super) fn lines(
             "○ "
         };
         let color = if correct {
-            Color::Green
+            success()
         } else if selected {
-            ACCENT
+            accent()
         } else {
-            MUTED
+            muted()
         };
         let result = if visible {
             count
@@ -95,7 +95,7 @@ pub(super) fn lines(
                     " ".repeat(width.saturating_sub(line.width() + result.width())),
                 ));
                 line.spans
-                    .push(Span::styled(result.clone(), Style::default().fg(MUTED)));
+                    .push(Span::styled(result.clone(), Style::default().fg(muted())));
             }
             rows.push(Row {
                 line,
@@ -106,7 +106,7 @@ pub(super) fn lines(
     }
     if visible && let Some(solution) = &poll.results.solution {
         rows.push(Row {
-            line: Line::styled("说明", Style::default().fg(ACCENT)),
+            line: Line::styled("说明", Style::default().fg(accent())),
             option: None,
             spoiler: false,
         });
@@ -271,9 +271,9 @@ fn info_rows(review: &crate::app::polls::Review, width: usize) -> Vec<Row> {
             line: Line::styled(
                 line,
                 Style::default().fg(if review.error.is_some() {
-                    Color::Yellow
+                    warning()
                 } else {
-                    MUTED
+                    muted()
                 }),
             ),
             option: None,

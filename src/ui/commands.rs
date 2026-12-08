@@ -1,6 +1,6 @@
 use super::{
-    ACCENT, AppState, Clear, DANGER, Frame, MUTED, Paragraph, Position, Rect, Style, centered,
-    clamp_u16, pane_block, truncate_cells,
+    AppState, Clear, Frame, Paragraph, Position, Rect, Style, accent, centered, clamp_u16, danger,
+    muted, pane_block, truncate_cells,
 };
 use crate::event::ConnectionStatus;
 use ratatui::text::{Line, Span};
@@ -60,13 +60,17 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
                         "{prefix}{label}{}  ",
                         " ".repeat(label_width.saturating_sub(label.width()))
                     ),
-                    Style::default().fg(ACCENT),
+                    Style::default().fg(accent()),
                 ),
                 Span::styled(
                     description,
-                    Style::default().fg(if candidate.unavailable { DANGER } else { MUTED }),
+                    Style::default().fg(if candidate.unavailable {
+                        danger()
+                    } else {
+                        muted()
+                    }),
                 ),
-                Span::styled(shortcut, Style::default().fg(MUTED)),
+                Span::styled(shortcut, Style::default().fg(muted())),
             ]))
             .style(style),
             row,
@@ -78,13 +82,13 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &mut AppState) {
     if let Some(notice) = notice {
         frame.render_widget(
             Paragraph::new(truncate_cells(&notice, usize::from(inner.width)))
-                .style(Style::default().fg(DANGER)),
+                .style(Style::default().fg(danger())),
             Rect::new(inner.x, inner.y + count, inner.width, 1),
         );
     }
     let input_row = Rect::new(inner.x, inner.bottom().saturating_sub(1), inner.width, 1);
     frame.render_widget(
-        Paragraph::new(Span::styled(":", Style::default().fg(ACCENT).bold())),
+        Paragraph::new(Span::styled(":", Style::default().fg(accent()).bold())),
         Rect::new(input_row.x, input_row.y, 1, 1),
     );
     let input = &app.commands.input;

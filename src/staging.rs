@@ -30,7 +30,11 @@ pub struct Configuration {
 impl Default for Configuration {
     fn default() -> Self {
         Self {
-            auto_attach_paths: false,
+            // Terminal drag-and-drop arrives as a bracketed paste containing
+            // the file path. Attaching existing paths by default makes drops
+            // behave like a desktop client while ordinary prose still falls
+            // back to the text editor.
+            auto_attach_paths: true,
             auto_attach_images: true,
             clipboard_as_photo: true,
             terminal_clipboard: true,
@@ -173,6 +177,39 @@ pub(crate) fn prepare(request: &Request) -> Result<Prepared> {
 #[must_use]
 pub fn image_path_candidate(value: &str) -> bool {
     image::ImageFormat::from_path(value.trim().trim_matches(['\'', '"'])).is_ok()
+}
+
+/// Cheap drag-and-drop detection for terminal pastes.
+///
+/// Terminals do not expose a dedicated drop event: they paste the path as
+/// text. Recognising an existing path (or an obvious absolute/file URL) here
+/// lets the preparation worker decide whether every token is attachable.
+/// Anything else remains ordinary pasted text.
+#[must_use]
+pub fn path_candidate(value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.contains(['\n', '\r']) {
+        return false;
+    }
+    let unquoted = trimmed.trim_matches(['\'', '"']);
+    let path = Path::new(unquoted);
+    if path.is_file() {
+        return true;
+    }
+    if trimmed.starts_with("file:") {
+        return true;
+    }
+    // Several files are joined by the terminal with spaces. The leading path
+    // forms below are enough to hand the whole paste to the shell-like parser;
+    // the worker reports individual errors and the original text survives when
+    // nothing resolves to a regular file.
+    unquoted.starts_with('/')
+        || unquoted.starts_with("./")
+        || unquoted.starts_with("../")
+        || unquoted.starts_with("~/")
+        || unquoted.starts_with("\\\\")
+        || (unquoted.as_bytes().get(1) == Some(&b':')
+            && matches!(unquoted.as_bytes().get(2), Some(b'\\' | b'/')))
 }
 
 /// Follow Codex's image-dimensions check after Yazi parses quoted/escaped paths.
@@ -442,6 +479,19 @@ mod tests {
             "late completion never reaches the UI"
         );
         assert!(worker.task.is_none());
+    }
+
+    #[test]
+    fn dragged_path_candidate_accepts_files_and_absolute_names_only() {
+        let root = tempfile::tempdir().unwrap();
+        let archive = root.path().join("复变函数 与 积分变换.zip");
+        std::fs::write(&archive, b"zip bytes").unwrap();
+        assert!(path_candidate(&archive.to_string_lossy()));
+        assert!(path_candidate(&format!("\"{}\"", archive.display())));
+        assert!(path_candidate("/definitely/missing/archive.zip"));
+        assert!(path_candidate("file:///tmp/archive.zip"));
+        assert!(!path_candidate("这是一段普通文字，不是文件"));
+        assert!(!path_candidate("/tmp/one.zip\n/tmp/two.zip"));
     }
 
     #[test]

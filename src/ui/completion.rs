@@ -4,7 +4,7 @@
 //! in the composer, which keeps cursor ownership single.
 
 use super::{
-    ACCENT, AppState, Clear, Frame, MUTED, Paragraph, Rect, Style, clamp_u16, pane_block,
+    AppState, Clear, Frame, Paragraph, Rect, Style, accent, clamp_u16, muted, pane_block,
     truncate_cells,
 };
 use crate::completion::Trigger;
@@ -69,9 +69,9 @@ pub(super) fn render(frame: &mut Frame<'_>, app: &mut AppState) {
                         "{prefix}{label}{}  ",
                         " ".repeat(label_width.saturating_sub(label.width()))
                     ),
-                    Style::default().fg(ACCENT),
+                    Style::default().fg(accent()),
                 ),
-                Span::styled(detail, Style::default().fg(MUTED)),
+                Span::styled(detail, Style::default().fg(muted())),
             ]))
             .style(style),
             row,

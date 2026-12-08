@@ -1,6 +1,6 @@
 use super::{
-    AppState, Clear, Constraint, Frame, Layout, List, ListItem, ListState, MUTED, Modifier,
-    Paragraph, Rect, Style, Wrap, centered, pane_block, truncate_cells,
+    AppState, Clear, Constraint, Frame, Layout, List, ListItem, ListState, Modifier, Paragraph,
+    Rect, Style, Wrap, centered, muted, pane_block, truncate_cells,
 };
 use crate::{keymap::Context, model::sanitize_terminal_line};
 
@@ -79,7 +79,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
             hint("pins_more"),
             truncate_cells(&status, usize::from(rows[1].width))
         ))
-        .style(Style::default().fg(MUTED)),
+        .style(Style::default().fg(muted())),
         rows[1],
     );
 }
@@ -105,7 +105,7 @@ pub(super) fn render_prompt(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     .split(inner);
     frame.render_widget(
         Paragraph::new(truncate_cells(&prompt.preview, usize::from(rows[0].width)))
-            .style(Style::default().fg(MUTED)),
+            .style(Style::default().fg(muted())),
         rows[0],
     );
     let items = prompt
@@ -134,7 +134,7 @@ pub(super) fn render_prompt(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
             app.keymap.hint(Context::Overlay, "cancel"),
             truncate_cells(status, usize::from(rows[2].width))
         ))
-        .style(Style::default().fg(MUTED)),
+        .style(Style::default().fg(muted())),
         rows[2],
     );
 }
