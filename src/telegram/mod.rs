@@ -407,6 +407,9 @@ async fn run(
             .with_context(|| format!("failed to open {}", config.session_path.display()))?,
     );
     config.protect_session_file()?;
+    let had_auth_key = session
+        .dc_option(session.home_dc_id()?)?
+        .is_some_and(|option| option.auth_key.is_some());
     let mut connection_params = grammers_mtsender::ConnectionParams::default();
     if let Some(proxy) = &config.proxy {
         connection_params.proxy_url = Some(proxy.url.clone());
@@ -426,7 +429,19 @@ async fn run(
     pool_tasks.spawn(runner.run());
 
     let result: Result<()> = Box::pin(async {
-        let initially_authorized = client.is_authorized().await?;
+        // Same probe as `Client::is_authorized`, but an existing key that is
+        // no longer authorized is reported as revoked so it gets replaced.
+        let initially_authorized =
+            match client.invoke(&tl::functions::updates::GetState {}).await {
+                Ok(_) => true,
+                Err(InvocationError::Rpc(rpc))
+                    if rpc.code == 401
+                        && (!had_auth_key || rpc.name == "SESSION_PASSWORD_NEEDED") =>
+                {
+                    false
+                }
+                Err(error) => return Err(error.into()),
+            };
         let me = if initially_authorized {
             client.get_me().await?
         } else {
@@ -609,7 +624,42 @@ async fn run(
     }
     handle.quit();
     let _ = pool_tasks.join_next().await;
-    result
+    match result {
+        Err(error) if is_session_revoked(&error) => {
+            // The pool has stopped, so no connection can persist the dead key
+            // again. The next worker negotiates a fresh key and signs in.
+            forget_auth_keys(&session).await?;
+            events.send(NetworkEvent::SessionRevoked).await.ok();
+            Ok(())
+        }
+        result => result,
+    }
+}
+
+/// Telegram answers authorized RPCs with 401 once this session is terminated
+/// from another device or the account is deactivated (`AUTH_KEY_UNREGISTERED`,
+/// `SESSION_REVOKED`, `USER_DEACTIVATED`, ...). `SESSION_PASSWORD_NEEDED` also
+/// uses 401 but only occurs during sign-in.
+pub(super) fn is_session_revoked(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        matches!(
+            cause.downcast_ref::<InvocationError>(),
+            Some(InvocationError::Rpc(rpc))
+                if rpc.code == 401 && rpc.name != "SESSION_PASSWORD_NEEDED"
+        )
+    })
+}
+
+async fn forget_auth_keys(session: &SqliteSession) -> Result<()> {
+    let home = session.home_dc_id()?;
+    for dc_id in (1..=5).chain(std::iter::once(home)) {
+        if let Some(mut option) = session.dc_option(dc_id)?
+            && option.auth_key.take().is_some()
+        {
+            session.set_dc_option(&option).await?;
+        }
+    }
+    Ok(())
 }
 
 fn signal_active_channel(
@@ -982,6 +1032,10 @@ async fn process_update(
         }
         Ok(_) => restore_online_status(events, recovering).await,
         Err(error) => {
+            let error = anyhow::Error::from(error);
+            if is_session_revoked(&error) {
+                return Err(error);
+            }
             if !*recovering {
                 events
                     .send(NetworkEvent::Status(ConnectionStatus::Reconnecting))
@@ -990,7 +1044,7 @@ async fn process_update(
                 events
                     .send(NetworkEvent::Error(format!(
                         "Telegram update stream: {}",
-                        describe_worker_error(&error.into())
+                        describe_worker_error(&error)
                     )))
                     .await
                     .ok();
@@ -3504,6 +3558,29 @@ mod tests {
         let attachment =
             attachment_from_media(&Media::Document(document)).expect("file attachment");
         assert_eq!(attachment.source_id, None);
+    }
+
+    #[test]
+    fn only_post_login_401_errors_mean_the_session_was_revoked() {
+        let rpc = |code, name: &str| {
+            anyhow::Error::from(super::InvocationError::Rpc(grammers_mtsender::RpcError {
+                code,
+                name: name.to_owned(),
+                value: None,
+                caused_by: None,
+            }))
+            .context("Telegram request failed")
+        };
+        assert!(super::is_session_revoked(&rpc(
+            401,
+            "AUTH_KEY_UNREGISTERED"
+        )));
+        assert!(super::is_session_revoked(&rpc(401, "SESSION_REVOKED")));
+        assert!(!super::is_session_revoked(&rpc(
+            401,
+            "SESSION_PASSWORD_NEEDED"
+        )));
+        assert!(!super::is_session_revoked(&rpc(420, "FLOOD_WAIT")));
     }
 
     #[test]

@@ -3425,6 +3425,9 @@ mod tests {
                 theme: kind,
                 ..Settings::default()
             });
+            app.focus = Focus::Conversation;
+            app.narrow_conversation = true;
+            app.update(crate::event::AppEvent::Paste("draft text".to_owned()));
             let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
             terminal.draw(|frame| render(frame, &mut app)).unwrap();
             let buffer = terminal.backend().buffer();
@@ -3459,6 +3462,19 @@ mod tests {
                 buffer[(body_x, u16::try_from(body_row).unwrap())].fg,
                 palette.text,
                 "{kind:?} message body"
+            );
+
+            let composer_row = rows
+                .iter()
+                .position(|row| row.contains("draft text"))
+                .expect("composer row");
+            let composer_x = (0..100_u16)
+                .find(|x| buffer[(*x, u16::try_from(composer_row).unwrap())].symbol() == "d")
+                .expect("composer cell");
+            assert_eq!(
+                buffer[(composer_x, u16::try_from(composer_row).unwrap())].fg,
+                palette.text,
+                "{kind:?} composer"
             );
         }
     }
