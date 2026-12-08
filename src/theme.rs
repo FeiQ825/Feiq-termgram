@@ -264,6 +264,7 @@ pub struct Palette {
     pub text: Color,
     pub border: Color,
     pub card: Color,
+    pub stripe: Color,
     pub selected_text: Color,
 }
 
@@ -283,6 +284,7 @@ impl Palette {
                 text: Color::Rgb(245, 248, 250),
                 border: Color::Rgb(43, 82, 120),
                 card: Color::Rgb(30, 44, 58),
+                stripe: Color::Rgb(20, 31, 41),
                 selected_text: Color::Rgb(255, 255, 255),
             },
             ThemeKind::Dark => Self {
@@ -297,6 +299,7 @@ impl Palette {
                 text: Color::Rgb(232, 232, 234),
                 border: Color::Rgb(48, 48, 54),
                 card: Color::Rgb(32, 32, 38),
+                stripe: Color::Rgb(27, 27, 32),
                 selected_text: Color::Rgb(255, 255, 255),
             },
             ThemeKind::Light => Self {
@@ -311,6 +314,7 @@ impl Palette {
                 text: Color::Rgb(26, 26, 26),
                 border: Color::Rgb(214, 217, 222),
                 card: Color::Rgb(238, 243, 248),
+                stripe: Color::Rgb(247, 249, 251),
                 selected_text: Color::Rgb(255, 255, 255),
             },
             ThemeKind::Mono => Self {
@@ -325,6 +329,7 @@ impl Palette {
                 text: Color::Reset,
                 border: Color::Gray,
                 card: Color::Reset,
+                stripe: Color::Reset,
                 selected_text: Color::Black,
             },
         }
@@ -398,6 +403,11 @@ pub fn border() -> Color {
 #[must_use]
 pub fn card() -> Color {
     palette().card
+}
+
+#[must_use]
+pub fn stripe() -> Color {
+    palette().stripe
 }
 
 #[must_use]

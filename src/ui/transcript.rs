@@ -1,6 +1,6 @@
 //! Author/metadata, reply, body and media hierarchy inspired by Codex history
 //! cells. Reuses Termgram's wrapping/actions and Ratatui spans; no copied runtime.
-use super::{accent, card, icons::Icons, muted, truncate_cells, wrap_cells};
+use super::{accent, card, icons::Icons, muted, success, truncate_cells, wrap_cells};
 use crate::{
     app::{AppState, MessageAction},
     model::{Attachment, AttachmentKind, ChatKind, Message, MessageButtonKind},
@@ -264,8 +264,25 @@ fn avatar(message: &Message) -> Span<'static> {
 }
 
 fn author_color(message: &Message) -> Color {
-    if crate::theme::current() == crate::theme::ThemeKind::Mono {
-        return accent();
+    match crate::theme::current() {
+        crate::theme::ThemeKind::Mono => return accent(),
+        crate::theme::ThemeKind::Light => {
+            const LIGHT: [Color; 6] = [
+                Color::Rgb(0, 105, 180),
+                Color::Rgb(150, 45, 155),
+                Color::Rgb(175, 80, 0),
+                Color::Rgb(20, 115, 75),
+                Color::Rgb(95, 70, 180),
+                Color::Rgb(170, 45, 95),
+            ];
+            if message.outgoing {
+                return success();
+            }
+            let mut hash = DefaultHasher::new();
+            message.sender.hash(&mut hash);
+            return LIGHT[usize::try_from(hash.finish() % 6).unwrap_or_default()];
+        }
+        crate::theme::ThemeKind::TelegramBlue | crate::theme::ThemeKind::Dark => {}
     }
     const PALETTE: [Color; 6] = [
         Color::Cyan,
@@ -276,7 +293,7 @@ fn author_color(message: &Message) -> Color {
         Color::LightMagenta,
     ];
     if message.outgoing {
-        return Color::Green;
+        return success();
     }
     let mut hash = DefaultHasher::new();
     message.sender.hash(&mut hash);
